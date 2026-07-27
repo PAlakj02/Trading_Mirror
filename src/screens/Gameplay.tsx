@@ -1,0 +1,748 @@
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { regimeForTurn } from '../engine/regimes';
+import { MISSION_COPY } from '../engine/missionCopy';
+import { portfolioValue } from '../engine/simulation';
+import { computeObjectives } from '../engine/objectives';
+import { computeBiasScores, BIAS_META, type BiasKey } from '../engine/scoring';
+import { biasInsightText } from '../engine/insightText';
+import { computeLiveAchievements } from '../engine/liveAchievements';
+import { pickBehavioralPrompt, type BehavioralPrompt } from '../engine/behavioralPrompts';
+import { useGame } from '../state/GameContext';
+import { ScoreBar, ScoreColor } from '../components/ui';
+import { IndexChart } from '../components/IndexChart';
+import { Sparkline } from '../components/Sparkline';
+import { ToastStack, type ToastItem } from '../components/Toast';
+import { Sidebar, type GameplayTab } from '../components/Sidebar';
+import { CheckInModal } from './CheckInModal';
+import type { CheckIn, GameState, Regime, Stock } from '../engine/types';
+
+// ---------- regime -> mission copy (UI-only, additive; engine files untouched) ----------
+
+const MISSION_SLUG: Record<Regime, string> = {
+  calm: 'MARKET_OPEN',
+  euphoria: 'FOMO_SURGE',
+  crash: 'FLASH_CRASH',
+  bottom: 'VOLATILE_ZONE',
+  recovery: 'RECOVERY_MODE',
+  rally: 'FINAL_PUSH',
+};
+
+const OBJECTIVE_SLUG: Record<Regime, string> = {
+  calm: 'BUILD_POSITION',
+  euphoria: 'STAY_DISCIPLINED',
+  crash: 'PROTECT_CAPITAL',
+  bottom: 'AVOID_WHIPSAW',
+  recovery: 'HOLD_CONVICTION',
+  rally: 'SECURE_GAINS',
+};
+
+const VOL_LABEL: Record<GameState['volState'], string> = { Calm: 'LOW', Normal: 'NORMAL', Turbulent: 'HIGH' };
+
+function pctQty(total: number, pct: number): number {
+  if (total <= 0) return 0;
+  return Math.max(1, Math.floor(total * pct));
+}
+
+interface LogEntry {
+  id: string;
+  turn: number;
+  icon: string;
+  message: string;
+  kind: 'trade' | 'news' | 'earnings' | 'regime';
+}
+
+function StatBlock({ label, value, tone }: { label: string; value: string; tone?: 'good' | 'bad' }) {
+  return (
+    <div>
+      <div className="text-[10px] uppercase text-arcade-muted font-bold tracking-wide">{label}</div>
+      <div className={`font-display font-extrabold text-lg ${tone === 'good' ? 'text-good' : tone === 'bad' ? 'text-bad' : ''}`}>
+        {value}
+      </div>
+    </div>
+  );
+}
+
+function ObjectivesCard({
+  objectives,
+  justCompleted,
+}: {
+  objectives: ReturnType<typeof computeObjectives>;
+  justCompleted: Set<string>;
+}) {
+  return (
+    <div className="arcade-panel arcade-shadow p-4">
+      <div className="text-xs font-extrabold uppercase tracking-wide mb-3">🎯 Objectives</div>
+      <div className="flex flex-col gap-2.5">
+        {objectives.map((o) => (
+          <div key={o.id} className={`flex items-center gap-2.5 text-sm ${justCompleted.has(o.id) ? 'anim-pop' : ''}`}>
+            <span
+              className={`flex-none w-5 h-5 rounded border-2 border-arcade-border flex items-center justify-center text-[11px] font-black transition-colors ${
+                o.done ? 'bg-arcade-neon' : 'bg-white'
+              }`}
+            >
+              {o.done ? '✓' : ''}
+            </span>
+            <span className={o.done ? 'font-semibold' : 'text-arcade-muted'}>{o.label}</span>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function AchievementCard({ achievement }: { achievement: ReturnType<typeof computeLiveAchievements>[number] }) {
+  return (
+    <div key={achievement.id} className="anim-fade-up arcade-panel arcade-shadow p-4 bg-arcade-ink border-arcade-border">
+      <div className="text-[10px] font-extrabold uppercase tracking-wide text-arcade-neon mb-2">Live Achievement</div>
+      <div className="flex items-center gap-3">
+        <div className="text-3xl leading-none">{achievement.icon}</div>
+        <div className="font-display font-extrabold text-white">{achievement.name}</div>
+      </div>
+      <p className="text-xs text-white/70 mt-2 leading-relaxed">{achievement.description}</p>
+      <p className="text-[10px] text-white/40 mt-2">Updates live as your session unfolds.</p>
+    </div>
+  );
+}
+
+function BehavioralPromptBanner({ prompt, onChoose }: { prompt: BehavioralPrompt; onChoose: (label: string) => void }) {
+  return (
+    <div className="anim-fade-up arcade-panel arcade-shadow-sm p-4 mb-4 bg-arcade-gray flex items-center justify-between gap-4 flex-wrap">
+      <p className="text-sm font-semibold flex-1 min-w-[220px]">💭 {prompt.text}</p>
+      <div className="flex gap-2">
+        {prompt.options.map((label) => (
+          <button
+            key={label}
+            onClick={() => onChoose(label)}
+            className="arcade-btn arcade-press bg-white px-3 py-2 text-xs font-bold"
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function TargetAssetPanel({
+  game,
+  selectedId,
+  setSelectedId,
+  onBuy,
+  onSell,
+}: {
+  game: GameState;
+  selectedId: string;
+  setSelectedId: (id: string) => void;
+  onBuy: (stock: Stock, qty: number) => void;
+  onSell: (stock: Stock, qty: number) => void;
+}) {
+  const [timeframe, setTimeframe] = useState<'1H' | '4H' | '1D'>('4H');
+  const stock = game.stocks.find((s) => s.company.id === selectedId) ?? game.stocks[0];
+  const chg =
+    stock.priceHistory.length > 1
+      ? (stock.priceHistory[stock.priceHistory.length - 1] / stock.priceHistory[stock.priceHistory.length - 2] - 1) * 100
+      : 0;
+  const windowSize = timeframe === '1H' ? 6 : timeframe === '4H' ? 12 : stock.priceHistory.length;
+  const values = stock.priceHistory.slice(-windowSize);
+  const affordable = Math.floor(game.cash / stock.price);
+
+  return (
+    <div className="arcade-panel arcade-shadow p-4 md:p-5">
+      <div className="flex gap-1.5 flex-wrap mb-4">
+        {game.stocks.map((s) => (
+          <button
+            key={s.company.id}
+            onClick={() => setSelectedId(s.company.id)}
+            className={`arcade-pill arcade-press ${
+              selectedId === s.company.id ? 'bg-arcade-purple text-white' : 'bg-white text-arcade-ink'
+            }`}
+          >
+            {s.company.ticker}
+          </button>
+        ))}
+      </div>
+
+      <div className="flex items-start justify-between flex-wrap gap-3 mb-1">
+        <div>
+          <div className="text-[11px] font-bold uppercase text-arcade-muted tracking-wide">Target Asset</div>
+          <div className="flex items-baseline gap-2 flex-wrap">
+            <span className="font-display font-extrabold text-2xl">{stock.company.name}</span>
+            <span className={`font-bold text-sm ${chg >= 0 ? 'text-good' : 'text-bad'}`}>
+              {chg >= 0 ? '+' : ''}
+              {chg.toFixed(2)}%
+            </span>
+          </div>
+          <div className="text-xs text-arcade-muted mt-0.5">
+            ${stock.price.toFixed(2)} &middot;{' '}
+            {stock.qty > 0 ? `${stock.qty} sh held @ avg $${stock.avgCost.toFixed(2)}` : 'No position yet'}
+          </div>
+        </div>
+        <div className="flex gap-1.5">
+          {(['1H', '4H', '1D'] as const).map((tf) => (
+            <button
+              key={tf}
+              onClick={() => setTimeframe(tf)}
+              className={`arcade-btn arcade-press px-3 py-1.5 text-xs ${
+                timeframe === tf ? 'bg-arcade-neon text-arcade-neon-text' : 'bg-white text-arcade-ink'
+              }`}
+            >
+              {tf}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      <div className="my-4">
+        <IndexChart values={values} color={chg >= 0 ? '#1fa971' : '#e5484d'} height={220} />
+      </div>
+
+      <div className="grid grid-cols-3 gap-2 mb-2">
+        {[0.1, 0.25, 0.5].map((p) => (
+          <button
+            key={p}
+            onClick={() => onBuy(stock, pctQty(affordable, p))}
+            className="arcade-btn arcade-shadow-sm arcade-press bg-arcade-neon text-arcade-neon-text py-4 text-sm md:text-base"
+          >
+            BUY {Math.round(p * 100)}%
+          </button>
+        ))}
+      </div>
+      <div className="grid grid-cols-4 gap-2">
+        {[0.1, 0.25, 0.5].map((p) => (
+          <button
+            key={p}
+            onClick={() => onSell(stock, pctQty(stock.qty, p))}
+            className="arcade-btn arcade-shadow-sm arcade-press bg-arcade-red text-white py-4 text-sm md:text-base"
+          >
+            SELL {Math.round(p * 100)}%
+          </button>
+        ))}
+        <button
+          onClick={() => onSell(stock, stock.qty)}
+          className="arcade-btn arcade-shadow-sm arcade-press bg-arcade-border text-white py-4 text-sm md:text-base"
+        >
+          SELL ALL
+        </button>
+      </div>
+    </div>
+  );
+}
+
+function TradeStockCard({
+  stock,
+  cash,
+  onBuy,
+  onSell,
+}: {
+  stock: Stock;
+  cash: number;
+  onBuy: (stock: Stock, qty: number) => void;
+  onSell: (stock: Stock, qty: number) => void;
+}) {
+  const [customOpen, setCustomOpen] = useState(false);
+  const [customQty, setCustomQty] = useState('');
+  const chg =
+    stock.priceHistory.length > 1
+      ? (stock.priceHistory[stock.priceHistory.length - 1] / stock.priceHistory[stock.priceHistory.length - 2] - 1) * 100
+      : 0;
+  const affordable = Math.floor(cash / stock.price);
+
+  return (
+    <div className="arcade-panel arcade-shadow p-4">
+      <div className="flex items-center justify-between mb-2">
+        <div>
+          <div className="font-display font-bold text-sm">{stock.company.name}</div>
+          <div className="text-[11px] text-arcade-muted">
+            {stock.company.ticker} &middot; {stock.company.sector}
+          </div>
+        </div>
+        <div className="text-right">
+          <div className="font-bold">${stock.price.toFixed(2)}</div>
+          <div className={`text-xs font-semibold ${chg >= 0 ? 'text-good' : 'text-bad'}`}>
+            {chg >= 0 ? '+' : ''}
+            {chg.toFixed(1)}%
+          </div>
+        </div>
+      </div>
+      {stock.qty > 0 && (
+        <div className="text-xs text-arcade-muted mb-2">
+          {stock.qty} sh &middot; avg ${stock.avgCost.toFixed(2)}
+        </div>
+      )}
+      <div className="grid grid-cols-3 gap-1.5 mb-1.5">
+        {[0.1, 0.25, 0.5].map((p) => (
+          <button
+            key={p}
+            onClick={() => onBuy(stock, pctQty(affordable, p))}
+            className="arcade-btn arcade-shadow-sm arcade-press bg-arcade-neon text-arcade-neon-text py-2 text-xs"
+          >
+            BUY {Math.round(p * 100)}%
+          </button>
+        ))}
+      </div>
+      <div className="grid grid-cols-4 gap-1.5 mb-2">
+        {[0.1, 0.25, 0.5].map((p) => (
+          <button
+            key={p}
+            onClick={() => onSell(stock, pctQty(stock.qty, p))}
+            className="arcade-btn arcade-shadow-sm arcade-press bg-arcade-red text-white py-2 text-xs"
+          >
+            SELL {Math.round(p * 100)}%
+          </button>
+        ))}
+        <button
+          onClick={() => onSell(stock, stock.qty)}
+          className="arcade-btn arcade-shadow-sm arcade-press bg-arcade-border text-white py-2 text-xs"
+        >
+          ALL
+        </button>
+      </div>
+      {!customOpen ? (
+        <button className="text-[11px] text-arcade-muted underline underline-offset-2" onClick={() => setCustomOpen(true)}>
+          Enter a custom amount
+        </button>
+      ) : (
+        <div className="flex items-center gap-1.5">
+          <input
+            type="number"
+            min={0}
+            value={customQty}
+            onChange={(e) => setCustomQty(e.target.value)}
+            placeholder="qty"
+            className="w-16 rounded-lg border-2 border-arcade-border px-2 py-1 text-xs"
+          />
+          <button
+            className="arcade-btn text-xs font-semibold px-2 py-1.5 bg-arcade-neon text-arcade-neon-text"
+            onClick={() => onBuy(stock, Number(customQty || 0))}
+          >
+            Buy
+          </button>
+          <button
+            className="arcade-btn text-xs font-semibold px-2 py-1.5 bg-arcade-red text-white"
+            onClick={() => onSell(stock, Number(customQty || 0))}
+          >
+            Sell
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function PortfolioPanel({ game }: { game: GameState }) {
+  const pv = portfolioValue(game);
+  return (
+    <div className="arcade-panel arcade-shadow p-5">
+      <div className="grid grid-cols-2 md:grid-cols-3 gap-4 mb-5">
+        <StatBlock label="Cash" value={`$${Math.round(game.cash).toLocaleString()}`} />
+        <StatBlock label="Portfolio Value" value={`$${Math.round(pv).toLocaleString()}`} />
+        <StatBlock label="Starting Cash" value={`$${game.startingCash.toLocaleString()}`} />
+      </div>
+      <div className="overflow-x-auto">
+        <table className="w-full text-sm">
+          <thead>
+            <tr className="text-left text-[11px] uppercase text-arcade-muted border-b-2 border-arcade-border">
+              <th className="pb-2 font-bold">Company</th>
+              <th className="pb-2 font-bold">Trend</th>
+              <th className="pb-2 font-bold">Qty</th>
+              <th className="pb-2 font-bold">Avg Cost</th>
+              <th className="pb-2 font-bold">Price</th>
+              <th className="pb-2 font-bold">Current Value</th>
+              <th className="pb-2 font-bold">Gain/Loss</th>
+              <th className="pb-2 font-bold">Profit %</th>
+            </tr>
+          </thead>
+          <tbody>
+            {game.stocks.map((s) => {
+              const unrealPct = s.qty > 0 ? (s.price / s.avgCost - 1) * 100 : null;
+              const currentValue = s.qty * s.price;
+              const gainLoss = s.qty > 0 ? (s.price - s.avgCost) * s.qty : null;
+              return (
+                <tr key={s.company.id} className="border-b border-arcade-border/20">
+                  <td className="py-2 font-semibold">{s.company.name}</td>
+                  <td className="py-2">
+                    <Sparkline values={s.priceHistory.slice(-10)} width={64} height={20} color={unrealPct != null && unrealPct < 0 ? '#e5484d' : '#1fa971'} />
+                  </td>
+                  <td className="py-2">{s.qty}</td>
+                  <td className="py-2">{s.qty > 0 ? `$${s.avgCost.toFixed(2)}` : '—'}</td>
+                  <td className="py-2">${s.price.toFixed(2)}</td>
+                  <td className="py-2 font-semibold">{s.qty > 0 ? `$${Math.round(currentValue).toLocaleString()}` : '—'}</td>
+                  <td className={`py-2 font-semibold ${gainLoss == null ? 'text-arcade-muted' : gainLoss >= 0 ? 'text-good' : 'text-bad'}`}>
+                    {gainLoss == null ? '—' : `${gainLoss >= 0 ? '+' : ''}$${Math.round(gainLoss).toLocaleString()}`}
+                  </td>
+                  <td className={`py-2 font-semibold ${unrealPct == null ? 'text-arcade-muted' : unrealPct >= 0 ? 'text-good' : 'text-bad'}`}>
+                    {unrealPct == null ? '—' : `${unrealPct >= 0 ? '+' : ''}${unrealPct.toFixed(1)}%`}
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  );
+}
+
+function JournalPanel({ log, checkIns }: { log: LogEntry[]; checkIns: CheckIn[] }) {
+  const byTurn = new Map<number, LogEntry[]>();
+  log.forEach((entry) => {
+    const arr = byTurn.get(entry.turn) ?? [];
+    arr.push(entry);
+    byTurn.set(entry.turn, arr);
+  });
+  const turns = Array.from(byTurn.keys()).sort((a, b) => b - a);
+
+  return (
+    <div className="arcade-panel arcade-shadow p-5 max-h-[600px] overflow-y-auto">
+      {turns.length === 0 && (
+        <div className="text-sm text-arcade-muted">No activity yet -- your story will show up here as you play.</div>
+      )}
+      <div className="flex flex-col">
+        {turns.map((turn, i) => {
+          const checkIn = checkIns.find((c) => c.turn === turn);
+          return (
+            <div key={turn} className={`relative pl-5 pb-5 ${i < turns.length - 1 ? 'border-l-2 border-arcade-border/30' : ''}`}>
+              <div className="absolute -left-[7px] top-0 w-3 h-3 rounded-full bg-arcade-purple border-2 border-arcade-border" />
+              <div className="text-xs font-extrabold uppercase tracking-wide text-arcade-muted mb-1.5">Turn {turn}</div>
+              <div className="flex flex-col gap-1.5">
+                {byTurn.get(turn)!.map((entry) => (
+                  <div key={entry.id} className="flex items-start gap-2 text-sm">
+                    <span className="text-base leading-none">{entry.icon}</span>
+                    <span className="whitespace-pre-line leading-snug">{entry.message}</span>
+                  </div>
+                ))}
+                {checkIn && (
+                  <div className="text-xs text-arcade-muted italic mt-0.5">
+                    🧠 Confidence: {checkIn.confidence}% &middot; Feeling: {checkIn.emotion}
+                  </div>
+                )}
+              </div>
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
+function InsightsPanel({ game }: { game: GameState }) {
+  const scores = useMemo(() => computeBiasScores(game), [game]);
+  const entries = Object.entries(scores) as [BiasKey, number | null][];
+  return (
+    <div className="arcade-panel arcade-shadow p-5">
+      <div className="text-xs font-extrabold uppercase tracking-wide text-arcade-muted mb-4">
+        Live behavior read -- updates as you play
+      </div>
+      <div className="grid sm:grid-cols-2 gap-5">
+        {entries.map(([k, v]) => (
+          <div key={k}>
+            <div className="flex items-center justify-between text-sm mb-1">
+              <span className="font-semibold">
+                {BIAS_META[k].icon} {BIAS_META[k].label}
+              </span>
+              <span className={`font-bold ${ScoreColor(v)}`}>{v == null ? '—' : `${Math.round(v)}%`}</span>
+            </div>
+            <ScoreBar value={v} />
+            <p className="text-xs text-arcade-muted mt-1.5 leading-relaxed">{biasInsightText(k, v)}</p>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function BottomPanels({ game, log }: { game: GameState; log: LogEntry[] }) {
+  const pv = portfolioValue(game);
+  const pnl = pv - game.startingCash;
+  const recentTrades = game.trades.slice(-5).reverse();
+  const recentNews = log.filter((e) => e.kind !== 'trade').slice(-4).reverse();
+
+  return (
+    <div className="grid md:grid-cols-2 gap-4 mt-4">
+      <div className="arcade-panel arcade-shadow p-4">
+        <div className="text-xs font-extrabold uppercase tracking-wide mb-3">Session Stats</div>
+        <div className="grid grid-cols-2 gap-3">
+          <StatBlock label="Cash" value={`$${Math.round(game.cash).toLocaleString()}`} />
+          <StatBlock label="Portfolio" value={`$${Math.round(pv).toLocaleString()}`} />
+          <StatBlock label="P&L (info only)" value={`${pnl >= 0 ? '+' : ''}$${Math.round(pnl).toLocaleString()}`} tone={pnl >= 0 ? 'good' : 'bad'} />
+          <StatBlock label="Trades Made" value={String(game.trades.length)} />
+        </div>
+      </div>
+      <div className="arcade-panel arcade-shadow p-4">
+        <div className="text-xs font-extrabold uppercase tracking-wide mb-3">Recent Activity</div>
+        {recentTrades.length === 0 && recentNews.length === 0 && <div className="text-sm text-arcade-muted">Nothing yet.</div>}
+        <div className="flex flex-col gap-1.5 max-h-32 overflow-y-auto">
+          {recentTrades.map((t, i) => {
+            const s = game.stocks.find((x) => x.company.id === t.stockId);
+            return (
+              <div key={`t${i}`} className="text-xs flex justify-between gap-2">
+                <span>
+                  {t.side === 'buy' ? '🟢 Bought' : '🔴 Sold'} {t.qty} {s?.company.ticker}
+                </span>
+                <span className="text-arcade-muted flex-none">Turn {t.turn}</span>
+              </div>
+            );
+          })}
+          {recentNews.map((n) => (
+            <div key={n.id} className="text-xs flex justify-between gap-2">
+              <span className="truncate">
+                {n.icon} {n.message.split('\n')[0]}
+              </span>
+              <span className="text-arcade-muted flex-none">Turn {n.turn}</span>
+            </div>
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+export function Gameplay() {
+  const { state, dispatch } = useGame();
+  const [tab, setTab] = useState<GameplayTab>('terminal');
+  const [selectedStockId, setSelectedStockId] = useState<string>('');
+  const [toasts, setToasts] = useState<ToastItem[]>([]);
+  const [log, setLog] = useState<LogEntry[]>([]);
+  const [activePrompt, setActivePrompt] = useState<BehavioralPrompt | null>(null);
+  const [justCompleted, setJustCompleted] = useState<Set<string>>(new Set());
+  const lastHandledTurn = useRef(-1);
+  const lastTradeCount = useRef(0);
+  const prevObjectiveDone = useRef<Set<string>>(new Set());
+
+  const game = state.game;
+
+  const pushToast = (tone: ToastItem['tone'], message: string) => {
+    const id = `${Date.now()}-${Math.random()}`;
+    setToasts((prev) => [...prev, { id, tone, message }]);
+    setTimeout(() => setToasts((prev) => prev.filter((x) => x.id !== id)), 4200);
+  };
+
+  useEffect(() => {
+    if (game && !selectedStockId && game.stocks.length > 0) {
+      setSelectedStockId(game.stocks[0].company.id);
+    }
+  }, [game, selectedStockId]);
+
+  // scenario/news/earnings events -> toast + permanent journal log + occasional behavioral prompt
+  useEffect(() => {
+    if (!game) return;
+    if (game.turn === lastHandledTurn.current) return;
+    lastHandledTurn.current = game.turn;
+
+    if (game.turnEvents.length > 0) {
+      const fresh: ToastItem[] = game.turnEvents.map((e) => ({ id: e.id, tone: e.tone, message: e.message }));
+      setToasts((prev) => [...prev, ...fresh]);
+      fresh.forEach((t) => setTimeout(() => setToasts((prev) => prev.filter((x) => x.id !== t.id)), 4600));
+
+      const iconFor = (kind: string) => (kind === 'earnings' ? '📊' : kind === 'news' ? '📰' : '📍');
+      setLog((prev) => [
+        ...prev,
+        ...game.turnEvents.map((e) => ({ id: e.id, turn: e.turn, icon: iconFor(e.kind), message: e.message, kind: e.kind })),
+      ]);
+    }
+
+    const regime = regimeForTurn(game.segments, game.turn);
+    if (!activePrompt && game.turn > 0 && Math.random() < 0.35) {
+      const prompt = pickBehavioralPrompt(regime);
+      if (prompt) setActivePrompt(prompt);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [game?.turn]);
+
+  // trade confirmation toasts + permanent journal log
+  useEffect(() => {
+    if (!game) return;
+    if (game.trades.length <= lastTradeCount.current) {
+      lastTradeCount.current = game.trades.length;
+      return;
+    }
+    const newTrades = game.trades.slice(lastTradeCount.current);
+    lastTradeCount.current = game.trades.length;
+    newTrades.forEach((t) => {
+      const stock = game.stocks.find((s) => s.company.id === t.stockId);
+      const name = stock ? stock.company.name : t.stockId;
+      const verb = t.side === 'buy' ? 'Bought' : 'Sold';
+      pushToast(t.side === 'buy' ? 'good' : 'neutral', `${verb} ${t.qty} sh of ${name} @ $${t.price.toFixed(2)}`);
+      setLog((prev) => [
+        ...prev,
+        {
+          id: `trade-${t.turn}-${t.stockId}-${prev.length}`,
+          turn: t.turn,
+          icon: t.side === 'buy' ? '🟢' : '🔴',
+          message: `${verb} ${t.qty} sh of ${name} @ $${t.price.toFixed(2)}`,
+          kind: 'trade',
+        },
+      ]);
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [game?.trades.length]);
+
+  const objectives = useMemo(() => (game ? computeObjectives(game) : []), [game]);
+  const liveAchievements = useMemo(() => (game ? computeLiveAchievements(game) : []), [game]);
+  const spotlightAchievement = liveAchievements[liveAchievements.length - 1];
+
+  // objective-completion pop animation: diff against previously-seen done ids
+  useEffect(() => {
+    const nowDone = new Set(objectives.filter((o) => o.done).map((o) => o.id));
+    const newlyDone = new Set<string>();
+    nowDone.forEach((id) => {
+      if (!prevObjectiveDone.current.has(id)) newlyDone.add(id);
+    });
+    if (newlyDone.size > 0) {
+      setJustCompleted(newlyDone);
+      newlyDone.forEach((id) => {
+        const obj = objectives.find((o) => o.id === id);
+        if (obj) pushToast('good', `Objective complete: ${obj.label}`);
+      });
+      const t = setTimeout(() => setJustCompleted(new Set()), 900);
+      prevObjectiveDone.current = nowDone;
+      return () => clearTimeout(t);
+    }
+    prevObjectiveDone.current = nowDone;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [objectives]);
+
+  if (!game) return null;
+
+  const regime = regimeForTurn(game.segments, Math.max(game.turn, 1));
+  const mission = MISSION_COPY[regime];
+
+  // Debugged root cause (previous pass): buy()/sell() in the engine correctly
+  // clamp an impossible request down to 0 and no-op -- but nothing told the
+  // player WHY. Every trade goes through here first so a failure is always
+  // explained instead of silently doing nothing.
+  const attemptBuy = (stock: Stock, requestedQty: number) => {
+    if (game.cash < stock.price) {
+      pushToast('bad', `Not enough cash to buy ${stock.company.ticker}.`);
+      return;
+    }
+    const qty = Math.max(0, Math.floor(requestedQty));
+    if (qty <= 0) {
+      pushToast('bad', 'Enter a quantity greater than zero.');
+      return;
+    }
+    dispatch({ type: 'BUY', stockId: stock.company.id, qty });
+  };
+
+  const attemptSell = (stock: Stock, requestedQty: number) => {
+    if (stock.qty <= 0) {
+      pushToast('bad', `You don't own enough ${stock.company.ticker} shares to sell.`);
+      return;
+    }
+    const qty = Math.max(0, Math.floor(requestedQty));
+    if (qty <= 0) {
+      pushToast('bad', 'Enter a quantity greater than zero.');
+      return;
+    }
+    dispatch({ type: 'SELL', stockId: stock.company.id, qty });
+  };
+
+  const dismissPrompt = (label: string) => {
+    if (activePrompt) {
+      setLog((prev) => [
+        ...prev,
+        { id: `prompt-${activePrompt.id}-${prev.length}`, turn: game.turn, icon: '💭', message: `"${label}" -- ${activePrompt.text}`, kind: 'regime' },
+      ]);
+    }
+    setActivePrompt(null);
+  };
+
+  return (
+    <div className="arcade min-h-screen flex">
+      <ToastStack toasts={toasts} />
+      <Sidebar active={tab} onSelect={setTab} onEndSession={() => dispatch({ type: 'RESTART' })} />
+
+      <div className="flex-1 flex flex-col min-w-0">
+        {/* top strip */}
+        <div className="flex items-center justify-between gap-3 border-b-2 border-arcade-border bg-arcade-surface px-4 md:px-6 py-3">
+          <div className="flex items-center gap-4 md:gap-6">
+            <div>
+              <div className="text-[10px] text-arcade-muted font-bold uppercase">Turn</div>
+              <div key={`turn-${game.turn}`} className="anim-pop font-display font-extrabold text-sm">
+                {game.turn}/{game.sessionLength.turns}
+              </div>
+            </div>
+            <div className="hidden sm:block">
+              <div className="text-[10px] text-arcade-muted font-bold uppercase">Mirror Index</div>
+              <div key={`idx-${game.turn}`} className="anim-pop font-display font-extrabold text-sm">
+                {Math.round(game.indexValue)}
+              </div>
+            </div>
+            <div className="opacity-70">
+              <div className="text-[10px] text-arcade-muted font-bold uppercase">Portfolio (info only)</div>
+              <div key={`pv-${game.turn}`} className="anim-pop font-display font-bold text-sm">
+                ${Math.round(portfolioValue(game)).toLocaleString()}
+              </div>
+            </div>
+          </div>
+          <button
+            onClick={() => dispatch({ type: 'NEXT_TURN' })}
+            disabled={!!game.pendingCheckIn}
+            className="arcade-btn arcade-shadow arcade-press bg-arcade-purple text-white px-5 py-2.5 text-sm uppercase disabled:opacity-40 disabled:cursor-not-allowed"
+          >
+            {game.turn === 0 ? 'Start Trading →' : 'Next Turn →'}
+          </button>
+        </div>
+
+        <div className="flex-1 overflow-y-auto p-4 md:p-6">
+          {/* mission header */}
+          <div className="mb-4">
+            <h1 className="font-display font-extrabold text-2xl md:text-4xl tracking-tight leading-none">
+              MISSION: {MISSION_SLUG[regime]}
+            </h1>
+            <div className="flex flex-wrap gap-2 mt-3 mb-3">
+              <span className="arcade-pill bg-arcade-neon-dark text-arcade-neon">
+                LIVE_VOLATILITY: {VOL_LABEL[game.volState]}
+              </span>
+              <span className="arcade-pill bg-arcade-gray text-arcade-ink">OBJECTIVE: {OBJECTIVE_SLUG[regime]}</span>
+            </div>
+            {tab === 'terminal' && (
+              <div key={`narrative-${regime}`} className="anim-fade-up text-sm text-arcade-ink/80 leading-relaxed max-w-2xl">
+                {mission.narrative.map((line, i) => (
+                  <p key={i} className={i === mission.narrative.length - 1 ? 'italic font-semibold mt-1' : ''}>
+                    {line}
+                  </p>
+                ))}
+              </div>
+            )}
+          </div>
+
+          {tab === 'terminal' && activePrompt && <BehavioralPromptBanner prompt={activePrompt} onChoose={dismissPrompt} />}
+
+          <div className="grid grid-cols-1 xl:grid-cols-[1fr_300px] gap-4">
+            <div className="min-w-0">
+              {tab === 'terminal' && (
+                <TargetAssetPanel
+                  game={game}
+                  selectedId={selectedStockId || game.stocks[0]?.company.id}
+                  setSelectedId={setSelectedStockId}
+                  onBuy={attemptBuy}
+                  onSell={attemptSell}
+                />
+              )}
+              {tab === 'trade' && (
+                <div className="grid sm:grid-cols-2 gap-4">
+                  {game.stocks.map((s) => (
+                    <TradeStockCard key={s.company.id} stock={s} cash={game.cash} onBuy={attemptBuy} onSell={attemptSell} />
+                  ))}
+                </div>
+              )}
+              {tab === 'portfolio' && <PortfolioPanel game={game} />}
+              {tab === 'journal' && <JournalPanel log={log} checkIns={game.checkIns} />}
+              {tab === 'insights' && <InsightsPanel game={game} />}
+
+              {tab === 'terminal' && <BottomPanels game={game} log={log} />}
+            </div>
+
+            <div className="flex flex-col gap-4">
+              <ObjectivesCard objectives={objectives} justCompleted={justCompleted} />
+              {spotlightAchievement && <AchievementCard achievement={spotlightAchievement} />}
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {game.pendingCheckIn && <CheckInModal />}
+    </div>
+  );
+}

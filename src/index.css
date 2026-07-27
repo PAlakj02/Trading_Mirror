@@ -1,0 +1,161 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans: "Plus Jakarta Sans", "Inter", ui-sans-serif, system-ui, sans-serif;
+  --font-body: "Inter", ui-sans-serif, system-ui, sans-serif;
+
+  /* Clean Mirror Dashboard -- light theme */
+  --color-bg: #f5f6fb;
+  --color-surface: #ffffff;
+  --color-surface-2: #f0f1f9;
+  --color-border: #e4e6f3;
+
+  --color-ink: #14161f;
+  --color-muted: #6b7189;
+
+  --color-primary: #5b3df0;
+  --color-primary-dim: #ebe6ff;
+  --color-accent: #10b3a3;
+  --color-accent-dim: #dff7f3;
+
+  --color-good: #1fa971;
+  --color-good-dim: #e3f8ee;
+  --color-warn: #d99a1b;
+  --color-warn-dim: #fbf1da;
+  --color-bad: #e5484d;
+  --color-bad-dim: #fdeaea;
+
+  /* Arcade terminal theme -- additive, used only by the Gameplay screen */
+  --color-arcade-bg: #f4f5fa;
+  --color-arcade-surface: #ffffff;
+  --color-arcade-ink: #0c0d10;
+  --color-arcade-muted: #6b7189;
+  --color-arcade-border: #14161f;
+  --color-arcade-neon: #c6f24e;
+  --color-arcade-neon-dark: #2b3a12;
+  --color-arcade-neon-text: #3f5311;
+  --color-arcade-purple: #6d3bd7;
+  --color-arcade-purple-ink: #ffffff;
+  --color-arcade-red: #e5484d;
+  --color-arcade-gray: #eef0f5;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html, body, #root {
+  height: 100%;
+}
+
+body {
+  margin: 0;
+  background: var(--color-bg);
+  color: var(--color-ink);
+  font-family: var(--font-body);
+  -webkit-font-smoothing: antialiased;
+}
+
+h1, h2, h3, .font-display {
+  font-family: var(--font-sans);
+}
+
+/* ---------- micro-interactions ---------- */
+
+@keyframes fadeSlideUp {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+@keyframes popScale {
+  0% { transform: scale(1); }
+  35% { transform: scale(1.06); }
+  100% { transform: scale(1); }
+}
+@keyframes flashGood {
+  0% { background-color: var(--color-good-dim); }
+  100% { background-color: transparent; }
+}
+@keyframes flashBad {
+  0% { background-color: var(--color-bad-dim); }
+  100% { background-color: transparent; }
+}
+@keyframes modalIn {
+  from { opacity: 0; transform: scale(0.96) translateY(8px); }
+  to { opacity: 1; transform: scale(1) translateY(0); }
+}
+@keyframes overlayIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+@keyframes toastIn {
+  from { opacity: 0; transform: translateX(20px); }
+  to { opacity: 1; transform: translateX(0); }
+}
+@keyframes drawIn {
+  from { stroke-dashoffset: var(--draw-length, 1000); }
+  to { stroke-dashoffset: 0; }
+}
+
+.anim-fade-up { animation: fadeSlideUp 0.4s ease-out both; }
+.anim-pop { animation: popScale 0.35s ease-out; }
+.anim-flash-good { animation: flashGood 0.7s ease-out; }
+.anim-flash-bad { animation: flashBad 0.7s ease-out; }
+.anim-modal-in { animation: modalIn 0.25s cubic-bezier(0.16, 1, 0.3, 1) both; }
+.anim-overlay-in { animation: overlayIn 0.2s ease-out both; }
+.anim-toast-in { animation: toastIn 0.3s cubic-bezier(0.16, 1, 0.3, 1) both; }
+
+.hover-lift {
+  transition: transform 0.15s ease-out, box-shadow 0.15s ease-out;
+}
+.hover-lift:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 8px 20px -8px rgba(20, 22, 31, 0.15);
+}
+
+/* ---------- arcade terminal theme (Gameplay screen only) ---------- */
+
+.arcade {
+  background: var(--color-arcade-bg);
+  color: var(--color-arcade-ink);
+  font-family: var(--font-sans);
+}
+
+.arcade-panel {
+  background: var(--color-arcade-surface);
+  border: 2px solid var(--color-arcade-border);
+  border-radius: 14px;
+}
+
+.arcade-shadow {
+  box-shadow: 4px 4px 0 0 var(--color-arcade-border);
+}
+
+.arcade-shadow-sm {
+  box-shadow: 3px 3px 0 0 var(--color-arcade-border);
+}
+
+.arcade-press {
+  transition: transform 0.1s ease-out, box-shadow 0.1s ease-out;
+}
+.arcade-press:active {
+  transform: translate(3px, 3px);
+  box-shadow: 0 0 0 0 var(--color-arcade-border);
+}
+
+.arcade-btn {
+  border: 2px solid var(--color-arcade-border);
+  border-radius: 10px;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+}
+
+.arcade-pill {
+  border: 2px solid var(--color-arcade-border);
+  border-radius: 999px;
+  font-weight: 700;
+  font-size: 11px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  padding: 4px 12px;
+  display: inline-block;
+}
