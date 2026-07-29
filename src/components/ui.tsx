@@ -44,6 +44,14 @@ export function ScoreColor(value: number | null): string {
   return 'text-bad';
 }
 
+/** Same 0-100 thresholds as ScoreColor, expressed as a plain-language band for report copy. */
+export function ScoreBand(value: number | null): 'Low' | 'Moderate' | 'High' | null {
+  if (value === null) return null;
+  if (value >= 65) return 'High';
+  if (value >= 40) return 'Moderate';
+  return 'Low';
+}
+
 /** A simple "you are here" progress stepper, e.g. Draft -> Trade -> Reflect. */
 export function Stepper({ steps, activeIndex }: { steps: string[]; activeIndex: number }) {
   return (

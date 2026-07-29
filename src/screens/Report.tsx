@@ -10,9 +10,10 @@ import {
 } from '../engine/scoring';
 import { portfolioValue } from '../engine/simulation';
 import { useGame } from '../state/GameContext';
-import { Button, Card, ScoreBar, ScoreColor } from '../components/ui';
+import { Button, Card, ScoreBand, ScoreBar, ScoreColor } from '../components/ui';
 import { RadarChart } from '../components/RadarChart';
 import { downloadShareCard } from '../lib/shareCard';
+import { downloadReportPdf } from '../lib/pdfReport';
 
 function Reveal({ index, children, className = '' }: { index: number; children: ReactNode; className?: string }) {
   return (
@@ -31,7 +32,10 @@ function BiasCard({ biasKey, value }: { biasKey: BiasKey; value: number | null }
           <div className="text-xl mb-1">{meta.icon}</div>
           <div className="font-semibold text-sm">{meta.label}</div>
         </div>
-        <div className={`text-xl font-bold ${ScoreColor(value)}`}>{value === null ? '—' : Math.round(value)}</div>
+        <div className="text-right">
+          <div className={`text-xl font-bold leading-none ${ScoreColor(value)}`}>{value === null ? '—' : Math.round(value)}</div>
+          {ScoreBand(value) && <div className={`text-[10px] font-semibold uppercase tracking-wide mt-1 ${ScoreColor(value)}`}>{ScoreBand(value)}</div>}
+        </div>
       </div>
       <div className="text-xs text-muted italic mt-2 mb-2">"{meta.question}"</div>
       <ScoreBar value={value} />
@@ -40,7 +44,7 @@ function BiasCard({ biasKey, value }: { biasKey: BiasKey; value: number | null }
   );
 }
 
-export function Report() {
+export function Report({ onViewDetailed }: { onViewDetailed: () => void }) {
   const { state, dispatch } = useGame();
   if (!state.game) return null;
   const game = state.game;
@@ -69,12 +73,36 @@ export function Report() {
     });
   };
 
+  const downloadPdf = () => {
+    downloadReportPdf({
+      badge,
+      days: game.sessionLength.turns,
+      tradeCount: summary.tradeCount,
+      finalValue: summary.finalValue,
+      portfolioReturnPct: summary.portfolioReturn * 100,
+      marketReturnPct: summary.indexReturn * 100,
+      scores: (Object.entries(scores) as [BiasKey, number | null][]).map(([k, v]) => ({
+        key: k,
+        label: BIAS_META[k].label,
+        icon: BIAS_META[k].icon,
+        value: v,
+      })),
+      trades: game.trades.map((t) => ({
+        day: t.turn,
+        side: t.side,
+        qty: t.qty,
+        ticker: game.stocks.find((s) => s.company.id === t.stockId)?.company.ticker ?? t.stockId,
+        price: t.price,
+      })),
+    });
+  };
+
   return (
     <div className="max-w-4xl mx-auto py-10 px-6">
       <Reveal index={0}>
         <h1 className="font-display text-2xl font-bold mb-1">Your Trading Mirror</h1>
         <p className="text-muted mb-6">
-          {summary.tradeCount} trades over {game.sessionLength.turns} turns. This report is about how you played, not how much you made.
+          {summary.tradeCount} trades over {game.sessionLength.turns} days. This report is about how you played, not how much you made.
         </p>
       </Reveal>
 
@@ -165,6 +193,12 @@ export function Report() {
         </Button>
         <Button variant="ghost" onClick={share}>
           Download Result Card ⬇
+        </Button>
+        <Button variant="ghost" onClick={downloadPdf}>
+          Download PDF ⬇
+        </Button>
+        <Button variant="ghost" onClick={onViewDetailed}>
+          View Detailed Analysis →
         </Button>
       </Reveal>
     </div>

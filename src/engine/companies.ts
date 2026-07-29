@@ -7,7 +7,7 @@ export const COMPANY_POOL: Company[] = [
   { id: 'aapl', name: 'Apple', ticker: 'AAPL', sector: 'Tech', tier: 2, color: '#333333' },
   { id: 'msft', name: 'Microsoft', ticker: 'MSFT', sector: 'Tech', tier: 2, color: '#0078D4' },
   { id: 'nvda', name: 'Nvidia', ticker: 'NVDA', sector: 'Tech', tier: 4, color: '#76B900' },
-  { id: 'pltr', name: 'Palantir', ticker: 'PLTR', sector: 'Tech', tier: 5, color: '#1B1F3B' },
+  { id: 'googl', name: 'Google (Alphabet)', ticker: 'GOOGL', sector: 'Tech', tier: 2, color: '#4285F4' },
   { id: 'meta', name: 'Meta', ticker: 'META', sector: 'Tech', tier: 3, color: '#0866FF' },
 
   { id: 'amzn', name: 'Amazon', ticker: 'AMZN', sector: 'Retail', tier: 3, color: '#FF9900' },

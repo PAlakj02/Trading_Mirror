@@ -1,10 +1,11 @@
 import { createContext, useContext, useMemo, useReducer, type ReactNode } from 'react';
 import { advanceTurn, buy, initGame, sell } from '../engine/simulation';
 import { generateCheckInTurns } from '../engine/regimes';
+import { pickScenario } from '../engine/scenarios';
 import { DEFAULT_STARTING_CASH } from '../engine/types';
 import type { CheckIn, EmotionKey, GameState, SessionLength } from '../engine/types';
 
-export type Screen = 'intro' | 'draft' | 'gameplay' | 'report';
+export type Screen = 'intro' | 'draft' | 'briefing' | 'gameplay' | 'report';
 
 interface AppState {
   screen: Screen;
@@ -18,6 +19,7 @@ type Action =
   | { type: 'BEGIN_SETUP'; sessionLength: SessionLength; startingCash: number }
   | { type: 'TOGGLE_PICK'; companyId: string }
   | { type: 'CONFIRM_DRAFT' }
+  | { type: 'BEGIN_GAMEPLAY' }
   | { type: 'BUY'; stockId: string; qty: number }
   | { type: 'SELL'; stockId: string; qty: number }
   | { type: 'NEXT_TURN' }
@@ -55,8 +57,14 @@ function reducer(state: AppState, action: Action): AppState {
 
     case 'CONFIRM_DRAFT': {
       if (!state.sessionLength || state.draftPicks.length !== state.sessionLength.draftSize) return state;
-      const game = initGame(state.sessionLength, state.draftPicks, state.startingCash);
-      return { ...state, screen: 'gameplay', game };
+      const scenario = pickScenario();
+      const game = initGame(state.sessionLength, state.draftPicks, state.startingCash, scenario);
+      return { ...state, screen: 'briefing', game };
+    }
+
+    case 'BEGIN_GAMEPLAY': {
+      if (!state.game) return state;
+      return { ...state, screen: 'gameplay' };
     }
 
     case 'BUY': {

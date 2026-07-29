@@ -5,9 +5,9 @@ import type { Regime, RegimeSegment, SessionLength } from './types';
 // count is scaled so a "quick" run isn't just a truncated "full" run cut off
 // mid-story -- every session sees a complete calm -> crash -> recovery arc.
 export const SESSION_LENGTHS: SessionLength[] = [
-  { id: 'quick', label: 'Quick Round', minutesHint: '~5 min', turns: 9, draftSize: 4, checkInEvery: 3 },
-  { id: 'standard', label: 'Standard Session', minutesHint: '~10 min', turns: 16, draftSize: 5, checkInEvery: 4 },
-  { id: 'full', label: 'Full Season', minutesHint: '~20 min', turns: 25, draftSize: 6, checkInEvery: 4 },
+  { id: 'quick', label: 'Quick Round', minutesHint: '~5 min', turns: 7, draftSize: 4, checkInEvery: 3 },
+  { id: 'standard', label: 'Standard Session', minutesHint: '~10 min', turns: 15, draftSize: 5, checkInEvery: 4 },
+  { id: 'full', label: 'Full Season', minutesHint: '~20 min', turns: 30, draftSize: 6, checkInEvery: 7 },
 ];
 
 // Proportional share of a session each regime occupies, in order. These sum to 1.
@@ -20,13 +20,19 @@ const REGIME_SHARE: { regime: Regime; share: number }[] = [
   { regime: 'rally', share: 0.16 },
 ];
 
-/** Builds a regime schedule scaled to any total turn count, keeping every regime present. */
-export function generateRegimeSegments(totalTurns: number): RegimeSegment[] {
+/** Builds a regime schedule scaled to any total turn count, keeping every regime present.
+ *  An optional per-regime share override (e.g. from a scenario) replaces the default
+ *  proportions while keeping the same ordering, so scoring's regime-label lookups
+ *  (calm/euphoria/crash/bottom/recovery/rally) always find every segment. */
+export function generateRegimeSegments(totalTurns: number, shareOverride?: Record<Regime, number>): RegimeSegment[] {
   const segments: RegimeSegment[] = [];
   let turnsAssigned = 0;
+  const shares = shareOverride
+    ? REGIME_SHARE.map((entry) => ({ regime: entry.regime, share: shareOverride[entry.regime] }))
+    : REGIME_SHARE;
 
-  REGIME_SHARE.forEach((entry, i) => {
-    const isLast = i === REGIME_SHARE.length - 1;
+  shares.forEach((entry, i) => {
+    const isLast = i === shares.length - 1;
     const length = isLast
       ? totalTurns - turnsAssigned
       : Math.max(1, Math.round(entry.share * totalTurns));

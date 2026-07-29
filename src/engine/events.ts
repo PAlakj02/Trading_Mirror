@@ -20,8 +20,21 @@ export function generateEarningsTurns(totalTurns: number): number[] {
   return Array.from(new Set(turns)).sort((a, b) => a - b);
 }
 
-/** A couple of random unverified-rumor headlines scattered through the session, excluding earnings turns. */
-export function generateNewsSlots(totalTurns: number, stockIds: string[], earningsTurns: number[]): NewsSlot[] {
+export interface NewsDensityBoost {
+  fromTurn: number;
+  toTurn: number;
+  multiplier: number;
+}
+
+/** A couple of random unverified-rumor headlines scattered through the session, excluding earnings turns.
+ *  An optional density boost (used by the newsStorm scenario mechanic) packs extra slots into one window
+ *  so notifications visibly spike there, on top of the usual baseline spread. */
+export function generateNewsSlots(
+  totalTurns: number,
+  stockIds: string[],
+  earningsTurns: number[],
+  densityBoost?: NewsDensityBoost,
+): NewsSlot[] {
   if (stockIds.length === 0) return [];
   const candidateTurns = Array.from({ length: totalTurns }, (_, i) => i + 1).filter((t) => !earningsTurns.includes(t) && t > 1);
   const count = Math.min(3, Math.max(1, Math.round(totalTurns / 8)));
@@ -32,6 +45,21 @@ export function generateNewsSlots(totalTurns: number, stockIds: string[], earnin
     const stockId = stockIds[Math.floor(Math.random() * stockIds.length)];
     chosen.push({ turn, stockId });
   }
+
+  if (densityBoost) {
+    const windowLength = densityBoost.toTurn - densityBoost.fromTurn + 1;
+    const extraCount = Math.max(2, Math.round((densityBoost.multiplier * windowLength) / 3));
+    const windowCandidates = Array.from({ length: windowLength }, (_, i) => densityBoost.fromTurn + i).filter(
+      (t) => !earningsTurns.includes(t) && t > 1,
+    );
+    for (let i = 0; i < extraCount && windowCandidates.length > 0; i++) {
+      const idx = Math.floor(Math.random() * windowCandidates.length);
+      const turn = windowCandidates[idx];
+      const stockId = stockIds[Math.floor(Math.random() * stockIds.length)];
+      chosen.push({ turn, stockId });
+    }
+  }
+
   return chosen.sort((a, b) => a.turn - b.turn);
 }
 
@@ -62,7 +90,11 @@ export function earningsMessage(companyName: string, ticker: string, dir: 'beat'
   return `${companyName} (${ticker}) meets expectations -- a quiet, uneventful print.`;
 }
 
-export function rumorMessage(companyName: string, positive: boolean): string {
+export function rumorMessage(companyName: string, positive: boolean, flavorPool?: string[]): string {
+  if (flavorPool && flavorPool.length > 0) {
+    const template = flavorPool[Math.floor(Math.random() * flavorPool.length)];
+    return template.replaceAll('{company}', companyName);
+  }
   return positive
     ? `BREAKING\nUnverified rumor: something big is coming for ${companyName}.\nThe hype is building fast.`
     : `BREAKING\nUnverified rumor swirling about ${companyName}.\nSentiment is turning fast -- nobody's sure what's true.`;

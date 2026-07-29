@@ -46,7 +46,7 @@ export function renderShareCard(data: ShareCardData): HTMLCanvasElement {
   ctx.fillText('🪞 The Trading Mirror', 60, 90);
   ctx.font = '500 20px Inter, sans-serif';
   ctx.fillStyle = '#6b7189';
-  ctx.fillText(`Season report · ${data.tradeCount} trades over ${data.turns} turns`, 60, 122);
+  ctx.fillText(`Season report · ${data.tradeCount} trades over ${data.turns} days`, 60, 122);
 
   // badge card
   ctx.fillStyle = '#ffffff';

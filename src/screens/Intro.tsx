@@ -126,7 +126,7 @@ export function Intro() {
                 <div className="font-display font-bold text-lg">{sl.label}</div>
                 <div className="text-sm text-muted mt-1">{sl.minutesHint}</div>
                 <div className="text-xs text-muted mt-3">
-                  {sl.turns} turns &middot; {sl.draftSize} stocks
+                  {sl.turns} days &middot; {sl.draftSize} stocks
                 </div>
               </button>
             );

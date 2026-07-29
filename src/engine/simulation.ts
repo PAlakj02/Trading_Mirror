@@ -2,6 +2,8 @@ import { BETA_BY_TIER, COMPANY_POOL } from './companies';
 import { generateRegimeSegments, regimeForTurn } from './regimes';
 import { earningsDirection, earningsMessage, generateEarningsTurns, generateNewsSlots, regimeChangeMessage, rumorMessage } from './events';
 import type { GameEvent } from './events';
+import { pickScenario } from './scenarios';
+import type { ScenarioDef } from './scenarios';
 import type {
   Archetype,
   Company,
@@ -71,8 +73,9 @@ export function initGame(
   sessionLength: SessionLength,
   pickedCompanyIds: string[],
   startingCash: number = DEFAULT_STARTING_CASH,
+  scenario: ScenarioDef = pickScenario(),
 ): GameState {
-  const segments = generateRegimeSegments(sessionLength.turns);
+  const segments = generateRegimeSegments(sessionLength.turns, scenario.regimeShare);
   const companies = pickedCompanyIds
     .map((id) => COMPANY_POOL.find((c) => c.id === id))
     .filter((c): c is Company => Boolean(c));
@@ -93,15 +96,21 @@ export function initGame(
   });
 
   const earningsTurns = generateEarningsTurns(sessionLength.turns);
+  const stormSegment =
+    scenario.mechanic.type === 'newsStorm' ? segments.find((s) => s.regime === scenario.mechanic.duringRegime) : undefined;
   const newsSlots = generateNewsSlots(
     sessionLength.turns,
     stocks.map((s) => s.company.id),
     earningsTurns,
+    stormSegment
+      ? { fromTurn: stormSegment.fromTurn, toTurn: stormSegment.toTurn, multiplier: scenario.mechanic.params.densityMultiplier }
+      : undefined,
   );
 
   return {
     sessionLength,
     startingCash,
+    scenario,
     segments,
     turn: 0,
     cash: startingCash,
@@ -128,11 +137,21 @@ function regimeIndex(regime: Regime): number {
   return REGIME_ORDER.indexOf(regime);
 }
 
+/** True while a scenario's circuit-breaker trading halt is in effect -- the player can only watch. */
+export function isTradingHalted(state: GameState): boolean {
+  const { mechanic } = state.scenario;
+  if (mechanic.type !== 'tradingHalt') return false;
+  const segment = state.segments.find((s) => s.regime === mechanic.duringRegime);
+  if (!segment) return false;
+  const haltEnd = segment.fromTurn + (mechanic.params.haltDays ?? 1) - 1;
+  return state.turn >= segment.fromTurn && state.turn <= haltEnd;
+}
+
 export function advanceTurn(state: GameState): GameState {
   const nextTurn = state.turn + 1;
   const regime = regimeForTurn(state.segments, nextTurn);
   const prevRegime = state.turn > 0 ? regimeForTurn(state.segments, state.turn) : regime;
-  const { mean, vol } = INDEX_REGIME[regime];
+  const { mean, vol } = state.scenario.regimeCalibration[regime] ?? INDEX_REGIME[regime];
   const indexReturn = mean + randNormal() * vol;
   const newIndex = state.indexValue * (1 + indexReturn);
 
@@ -193,7 +212,7 @@ export function advanceTurn(state: GameState): GameState {
         turn: nextTurn,
         kind: 'news',
         tone: positive ? 'good' : 'bad',
-        message: rumorMessage(stock.company.name, positive),
+        message: rumorMessage(stock.company.name, positive, state.scenario.newsFlavor),
       });
     });
 
@@ -210,6 +229,7 @@ export function advanceTurn(state: GameState): GameState {
 }
 
 export function buy(state: GameState, stockId: string, requestedQty: number): GameState {
+  if (isTradingHalted(state)) return state;
   const idx = state.stocks.findIndex((s) => s.company.id === stockId);
   if (idx === -1) return state;
   const s = state.stocks[idx];
@@ -254,6 +274,7 @@ export function buy(state: GameState, stockId: string, requestedQty: number): Ga
 }
 
 export function sell(state: GameState, stockId: string, requestedQty: number): GameState {
+  if (isTradingHalted(state)) return state;
   const idx = state.stocks.findIndex((s) => s.company.id === stockId);
   if (idx === -1) return state;
   const s = state.stocks[idx];

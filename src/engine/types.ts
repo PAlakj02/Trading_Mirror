@@ -2,6 +2,7 @@
 // Written fresh for this project -- not derived from any reference implementation.
 
 import type { GameEvent } from './events';
+import type { ScenarioDef } from './scenarios';
 
 export type Sector =
   | 'Tech'
@@ -106,6 +107,7 @@ export interface SessionLength {
 export interface GameState {
   sessionLength: SessionLength;
   startingCash: number;
+  scenario: ScenarioDef;
   segments: RegimeSegment[];
   turn: number;
   cash: number;

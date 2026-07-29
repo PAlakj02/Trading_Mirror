@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { regimeForTurn } from '../engine/regimes';
 import { MISSION_COPY } from '../engine/missionCopy';
-import { portfolioValue } from '../engine/simulation';
+import { isTradingHalted, portfolioValue } from '../engine/simulation';
 import { computeObjectives } from '../engine/objectives';
 import { computeBiasScores, BIAS_META, type BiasKey } from '../engine/scoring';
 import { biasInsightText } from '../engine/insightText';
@@ -13,8 +13,15 @@ import { IndexChart } from '../components/IndexChart';
 import { Sparkline } from '../components/Sparkline';
 import { ToastStack, type ToastItem } from '../components/Toast';
 import { Sidebar, type GameplayTab } from '../components/Sidebar';
+import { CountdownRing } from '../components/CountdownRing';
 import { CheckInModal } from './CheckInModal';
 import type { CheckIn, GameState, Regime, Stock } from '../engine/types';
+
+const HYPE_LINES = [
+  "Someone just turned $500 into $5,000 overnight. Are you missing this?",
+  'A trader in the group chat says they "figured out the pattern." Everyone believes them.',
+  "It's up again. It's always up. Why would you sell?",
+];
 
 // ---------- regime -> mission copy (UI-only, additive; engine files untouched) ----------
 
@@ -37,6 +44,15 @@ const OBJECTIVE_SLUG: Record<Regime, string> = {
 };
 
 const VOL_LABEL: Record<GameState['volState'], string> = { Calm: 'LOW', Normal: 'NORMAL', Turbulent: 'HIGH' };
+
+const TONE_BORDER: Record<string, string> = {
+  good: 'border-good',
+  bad: 'border-bad',
+  warn: 'border-warn',
+  primary: 'border-primary',
+  accent: 'border-accent',
+  muted: 'border-arcade-border',
+};
 
 function pctQty(total: number, pct: number): number {
   if (total <= 0) return 0;
@@ -92,7 +108,7 @@ function ObjectivesCard({
 
 function AchievementCard({ achievement }: { achievement: ReturnType<typeof computeLiveAchievements>[number] }) {
   return (
-    <div key={achievement.id} className="anim-fade-up arcade-panel arcade-shadow p-4 bg-arcade-ink border-arcade-border">
+    <div className="anim-fade-up arcade-panel arcade-shadow p-4 bg-arcade-ink border-arcade-border">
       <div className="text-[10px] font-extrabold uppercase tracking-wide text-arcade-neon mb-2">Live Achievement</div>
       <div className="flex items-center gap-3">
         <div className="text-3xl leading-none">{achievement.icon}</div>
@@ -129,12 +145,14 @@ function TargetAssetPanel({
   setSelectedId,
   onBuy,
   onSell,
+  disabled,
 }: {
   game: GameState;
   selectedId: string;
   setSelectedId: (id: string) => void;
   onBuy: (stock: Stock, qty: number) => void;
   onSell: (stock: Stock, qty: number) => void;
+  disabled?: boolean;
 }) {
   const [timeframe, setTimeframe] = useState<'1H' | '4H' | '1D'>('4H');
   const stock = game.stocks.find((s) => s.company.id === selectedId) ?? game.stocks[0];
@@ -173,7 +191,13 @@ function TargetAssetPanel({
             </span>
           </div>
           <div className="text-xs text-arcade-muted mt-0.5">
-            ${stock.price.toFixed(2)} &middot;{' '}
+            <span
+              key={`price-${stock.company.id}-${game.turn}`}
+              className={`inline-block rounded px-0.5 ${chg >= 0 ? 'anim-flash-good' : 'anim-flash-bad'}`}
+            >
+              ${stock.price.toFixed(2)}
+            </span>{' '}
+            &middot;{' '}
             {stock.qty > 0 ? `${stock.qty} sh held @ avg $${stock.avgCost.toFixed(2)}` : 'No position yet'}
           </div>
         </div>
@@ -200,8 +224,9 @@ function TargetAssetPanel({
         {[0.1, 0.25, 0.5].map((p) => (
           <button
             key={p}
+            disabled={disabled}
             onClick={() => onBuy(stock, pctQty(affordable, p))}
-            className="arcade-btn arcade-shadow-sm arcade-press bg-arcade-neon text-arcade-neon-text py-4 text-sm md:text-base"
+            className="arcade-btn arcade-shadow-sm arcade-press bg-arcade-neon text-arcade-neon-text py-4 text-sm md:text-base disabled:opacity-40 disabled:cursor-not-allowed"
           >
             BUY {Math.round(p * 100)}%
           </button>
@@ -211,15 +236,17 @@ function TargetAssetPanel({
         {[0.1, 0.25, 0.5].map((p) => (
           <button
             key={p}
+            disabled={disabled}
             onClick={() => onSell(stock, pctQty(stock.qty, p))}
-            className="arcade-btn arcade-shadow-sm arcade-press bg-arcade-red text-white py-4 text-sm md:text-base"
+            className="arcade-btn arcade-shadow-sm arcade-press bg-arcade-red text-white py-4 text-sm md:text-base disabled:opacity-40 disabled:cursor-not-allowed"
           >
             SELL {Math.round(p * 100)}%
           </button>
         ))}
         <button
+          disabled={disabled}
           onClick={() => onSell(stock, stock.qty)}
-          className="arcade-btn arcade-shadow-sm arcade-press bg-arcade-border text-white py-4 text-sm md:text-base"
+          className="arcade-btn arcade-shadow-sm arcade-press bg-arcade-border text-white py-4 text-sm md:text-base disabled:opacity-40 disabled:cursor-not-allowed"
         >
           SELL ALL
         </button>
@@ -233,11 +260,13 @@ function TradeStockCard({
   cash,
   onBuy,
   onSell,
+  disabled,
 }: {
   stock: Stock;
   cash: number;
   onBuy: (stock: Stock, qty: number) => void;
   onSell: (stock: Stock, qty: number) => void;
+  disabled?: boolean;
 }) {
   const [customOpen, setCustomOpen] = useState(false);
   const [customQty, setCustomQty] = useState('');
@@ -273,8 +302,9 @@ function TradeStockCard({
         {[0.1, 0.25, 0.5].map((p) => (
           <button
             key={p}
+            disabled={disabled}
             onClick={() => onBuy(stock, pctQty(affordable, p))}
-            className="arcade-btn arcade-shadow-sm arcade-press bg-arcade-neon text-arcade-neon-text py-2 text-xs"
+            className="arcade-btn arcade-shadow-sm arcade-press bg-arcade-neon text-arcade-neon-text py-2 text-xs disabled:opacity-40 disabled:cursor-not-allowed"
           >
             BUY {Math.round(p * 100)}%
           </button>
@@ -284,15 +314,17 @@ function TradeStockCard({
         {[0.1, 0.25, 0.5].map((p) => (
           <button
             key={p}
+            disabled={disabled}
             onClick={() => onSell(stock, pctQty(stock.qty, p))}
-            className="arcade-btn arcade-shadow-sm arcade-press bg-arcade-red text-white py-2 text-xs"
+            className="arcade-btn arcade-shadow-sm arcade-press bg-arcade-red text-white py-2 text-xs disabled:opacity-40 disabled:cursor-not-allowed"
           >
             SELL {Math.round(p * 100)}%
           </button>
         ))}
         <button
+          disabled={disabled}
           onClick={() => onSell(stock, stock.qty)}
-          className="arcade-btn arcade-shadow-sm arcade-press bg-arcade-border text-white py-2 text-xs"
+          className="arcade-btn arcade-shadow-sm arcade-press bg-arcade-border text-white py-2 text-xs disabled:opacity-40 disabled:cursor-not-allowed"
         >
           ALL
         </button>
@@ -312,13 +344,15 @@ function TradeStockCard({
             className="w-16 rounded-lg border-2 border-arcade-border px-2 py-1 text-xs"
           />
           <button
-            className="arcade-btn text-xs font-semibold px-2 py-1.5 bg-arcade-neon text-arcade-neon-text"
+            disabled={disabled}
+            className="arcade-btn text-xs font-semibold px-2 py-1.5 bg-arcade-neon text-arcade-neon-text disabled:opacity-40 disabled:cursor-not-allowed"
             onClick={() => onBuy(stock, Number(customQty || 0))}
           >
             Buy
           </button>
           <button
-            className="arcade-btn text-xs font-semibold px-2 py-1.5 bg-arcade-red text-white"
+            disabled={disabled}
+            className="arcade-btn text-xs font-semibold px-2 py-1.5 bg-arcade-red text-white disabled:opacity-40 disabled:cursor-not-allowed"
             onClick={() => onSell(stock, Number(customQty || 0))}
           >
             Sell
@@ -403,7 +437,7 @@ function JournalPanel({ log, checkIns }: { log: LogEntry[]; checkIns: CheckIn[] 
           return (
             <div key={turn} className={`relative pl-5 pb-5 ${i < turns.length - 1 ? 'border-l-2 border-arcade-border/30' : ''}`}>
               <div className="absolute -left-[7px] top-0 w-3 h-3 rounded-full bg-arcade-purple border-2 border-arcade-border" />
-              <div className="text-xs font-extrabold uppercase tracking-wide text-arcade-muted mb-1.5">Turn {turn}</div>
+              <div className="text-xs font-extrabold uppercase tracking-wide text-arcade-muted mb-1.5">Day {turn}</div>
               <div className="flex flex-col gap-1.5">
                 {byTurn.get(turn)!.map((entry) => (
                   <div key={entry.id} className="flex items-start gap-2 text-sm">
@@ -479,7 +513,7 @@ function BottomPanels({ game, log }: { game: GameState; log: LogEntry[] }) {
                 <span>
                   {t.side === 'buy' ? '🟢 Bought' : '🔴 Sold'} {t.qty} {s?.company.ticker}
                 </span>
-                <span className="text-arcade-muted flex-none">Turn {t.turn}</span>
+                <span className="text-arcade-muted flex-none">Day {t.turn}</span>
               </div>
             );
           })}
@@ -488,7 +522,7 @@ function BottomPanels({ game, log }: { game: GameState; log: LogEntry[] }) {
               <span className="truncate">
                 {n.icon} {n.message.split('\n')[0]}
               </span>
-              <span className="text-arcade-muted flex-none">Turn {n.turn}</span>
+              <span className="text-arcade-muted flex-none">Day {n.turn}</span>
             </div>
           ))}
         </div>
@@ -505,17 +539,23 @@ export function Gameplay() {
   const [log, setLog] = useState<LogEntry[]>([]);
   const [activePrompt, setActivePrompt] = useState<BehavioralPrompt | null>(null);
   const [justCompleted, setJustCompleted] = useState<Set<string>>(new Set());
+  const [countdownActive, setCountdownActive] = useState(false);
+  const [achievementPopup, setAchievementPopup] = useState<ReturnType<typeof computeLiveAchievements>[number] | null>(null);
   const lastHandledTurn = useRef(-1);
   const lastTradeCount = useRef(0);
   const prevObjectiveDone = useRef<Set<string>>(new Set());
+  const prevAchievementIds = useRef<Set<string>>(new Set());
+  const hypeRemaining = useRef<number | null>(null);
+  const wasHalted = useRef(false);
 
   const game = state.game;
 
-  const pushToast = (tone: ToastItem['tone'], message: string) => {
+  const MAX_TOASTS = 4;
+  const pushToast = (tone: ToastItem['tone'], message: string, important = false) => {
     const id = `${Date.now()}-${Math.random()}`;
-    setToasts((prev) => [...prev, { id, tone, message }]);
-    setTimeout(() => setToasts((prev) => prev.filter((x) => x.id !== id)), 4200);
+    setToasts((prev) => [...prev, { id, tone, message, important }].slice(-MAX_TOASTS));
   };
+  const dismissToast = (id: string) => setToasts((prev) => prev.filter((x) => x.id !== id));
 
   useEffect(() => {
     if (game && !selectedStockId && game.stocks.length > 0) {
@@ -530,9 +570,13 @@ export function Gameplay() {
     lastHandledTurn.current = game.turn;
 
     if (game.turnEvents.length > 0) {
-      const fresh: ToastItem[] = game.turnEvents.map((e) => ({ id: e.id, tone: e.tone, message: e.message }));
-      setToasts((prev) => [...prev, ...fresh]);
-      fresh.forEach((t) => setTimeout(() => setToasts((prev) => prev.filter((x) => x.id !== t.id)), 4600));
+      const fresh: ToastItem[] = game.turnEvents.map((e) => ({
+        id: e.id,
+        tone: e.tone,
+        message: e.message,
+        important: e.kind === 'regime' && e.tone === 'bad',
+      }));
+      setToasts((prev) => [...prev, ...fresh].slice(-MAX_TOASTS));
 
       const iconFor = (kind: string) => (kind === 'earnings' ? '📊' : kind === 'news' ? '📰' : '📍');
       setLog((prev) => [
@@ -545,6 +589,20 @@ export function Gameplay() {
     if (!activePrompt && game.turn > 0 && Math.random() < 0.35) {
       const prompt = pickBehavioralPrompt(regime);
       if (prompt) setActivePrompt(prompt);
+    }
+
+    const { mechanic } = game.scenario;
+    if (mechanic.type === 'countdown' && regime === mechanic.duringRegime) {
+      const segment = game.segments.find((s) => s.regime === mechanic.duringRegime);
+      if (segment && game.turn === segment.fromTurn) setCountdownActive(true);
+    }
+    if (mechanic.type === 'hype' && regime === mechanic.duringRegime) {
+      if (hypeRemaining.current === null) hypeRemaining.current = mechanic.params.popupCount;
+      if (hypeRemaining.current > 0 && Math.random() < 0.5) {
+        hypeRemaining.current -= 1;
+        const line = HYPE_LINES[Math.floor(Math.random() * HYPE_LINES.length)];
+        pushToast('good', `📣 ${line}`, true);
+      }
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [game?.turn]);
@@ -602,16 +660,52 @@ export function Gameplay() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [objectives]);
 
+  // achievement popup: fire once the first time a new (non-fallback) achievement id appears
+  useEffect(() => {
+    const real = liveAchievements.filter((a) => a.id !== 'rookie');
+    const nowIds = new Set(real.map((a) => a.id));
+    const firstNew = real.find((a) => !prevAchievementIds.current.has(a.id));
+    if (firstNew) {
+      setAchievementPopup(firstNew);
+      const t = setTimeout(() => setAchievementPopup(null), 3200);
+      prevAchievementIds.current = nowIds;
+      return () => clearTimeout(t);
+    }
+    prevAchievementIds.current = nowIds;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [liveAchievements]);
+
+  // trading-halt start/stop notification -- purely informational, mirrors the persistent banner
+  useEffect(() => {
+    if (!game) return;
+    const nowHalted = isTradingHalted(game);
+    if (nowHalted && !wasHalted.current) {
+      pushToast('bad', '⛔ Trading halted -- circuit breakers are in effect.', true);
+    } else if (!nowHalted && wasHalted.current) {
+      pushToast('good', '✅ Trading has reopened.', true);
+    }
+    wasHalted.current = nowHalted;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [game?.turn]);
+
   if (!game) return null;
 
   const regime = regimeForTurn(game.segments, Math.max(game.turn, 1));
-  const mission = MISSION_COPY[regime];
+  const narrativeOverride = game.scenario.narrative[regime];
+  const mission = narrativeOverride ? { ...MISSION_COPY[regime], narrative: narrativeOverride.lines } : MISSION_COPY[regime];
+  const halted = isTradingHalted(game);
+  const { mechanic } = game.scenario;
+  const inNewsStormWindow = mechanic.type === 'newsStorm' && regime === mechanic.duringRegime;
 
   // Debugged root cause (previous pass): buy()/sell() in the engine correctly
   // clamp an impossible request down to 0 and no-op -- but nothing told the
   // player WHY. Every trade goes through here first so a failure is always
   // explained instead of silently doing nothing.
   const attemptBuy = (stock: Stock, requestedQty: number) => {
+    if (halted) {
+      pushToast('bad', 'Trading is halted right now -- circuit breakers are in effect.', true);
+      return;
+    }
     if (game.cash < stock.price) {
       pushToast('bad', `Not enough cash to buy ${stock.company.ticker}.`);
       return;
@@ -625,6 +719,10 @@ export function Gameplay() {
   };
 
   const attemptSell = (stock: Stock, requestedQty: number) => {
+    if (halted) {
+      pushToast('bad', 'Trading is halted right now -- circuit breakers are in effect.', true);
+      return;
+    }
     if (stock.qty <= 0) {
       pushToast('bad', `You don't own enough ${stock.company.ticker} shares to sell.`);
       return;
@@ -649,7 +747,19 @@ export function Gameplay() {
 
   return (
     <div className="arcade min-h-screen flex">
-      <ToastStack toasts={toasts} />
+      <ToastStack toasts={toasts} onDismiss={dismissToast} />
+      {countdownActive && <CountdownRing seconds={mechanic.type === 'countdown' ? mechanic.params.seconds : 8} onDone={() => setCountdownActive(false)} />}
+      {achievementPopup && (
+        <div className="fixed top-20 left-1/2 -translate-x-1/2 z-50 pointer-events-none">
+          <div className="anim-modal-in anim-achievement-glow arcade-panel arcade-shadow bg-arcade-ink border-arcade-neon px-5 py-3 flex items-center gap-3">
+            <div className="text-3xl leading-none">{achievementPopup.icon}</div>
+            <div>
+              <div className="text-[10px] font-extrabold uppercase tracking-wide text-arcade-neon">Achievement unlocked</div>
+              <div className="font-display font-extrabold text-white text-sm">{achievementPopup.name}</div>
+            </div>
+          </div>
+        </div>
+      )}
       <Sidebar active={tab} onSelect={setTab} onEndSession={() => dispatch({ type: 'RESTART' })} />
 
       <div className="flex-1 flex flex-col min-w-0">
@@ -657,7 +767,7 @@ export function Gameplay() {
         <div className="flex items-center justify-between gap-3 border-b-2 border-arcade-border bg-arcade-surface px-4 md:px-6 py-3">
           <div className="flex items-center gap-4 md:gap-6">
             <div>
-              <div className="text-[10px] text-arcade-muted font-bold uppercase">Turn</div>
+              <div className="text-[10px] text-arcade-muted font-bold uppercase">Day</div>
               <div key={`turn-${game.turn}`} className="anim-pop font-display font-extrabold text-sm">
                 {game.turn}/{game.sessionLength.turns}
               </div>
@@ -680,8 +790,14 @@ export function Gameplay() {
             disabled={!!game.pendingCheckIn}
             className="arcade-btn arcade-shadow arcade-press bg-arcade-purple text-white px-5 py-2.5 text-sm uppercase disabled:opacity-40 disabled:cursor-not-allowed"
           >
-            {game.turn === 0 ? 'Start Trading →' : 'Next Turn →'}
+            {game.turn === 0 ? 'Start Trading →' : 'Next Day →'}
           </button>
+        </div>
+        <div className="h-1 bg-arcade-gray">
+          <div
+            className="h-full bg-arcade-purple transition-all duration-500 ease-out"
+            style={{ width: `${Math.min(100, (game.turn / game.sessionLength.turns) * 100)}%` }}
+          />
         </div>
 
         <div className="flex-1 overflow-y-auto p-4 md:p-6">
@@ -695,9 +811,27 @@ export function Gameplay() {
                 LIVE_VOLATILITY: {VOL_LABEL[game.volState]}
               </span>
               <span className="arcade-pill bg-arcade-gray text-arcade-ink">OBJECTIVE: {OBJECTIVE_SLUG[regime]}</span>
+              {inNewsStormWindow && (
+                <span className="arcade-pill bg-arcade-red text-white anim-halt-pulse">🔔 HIGH ALERT VOLUME</span>
+              )}
+              {mechanic.type === 'hype' && regime === mechanic.duringRegime && (
+                <span className="arcade-pill bg-arcade-neon text-arcade-neon-text">📣 CROWD HYPE: RISING</span>
+              )}
             </div>
+            {halted && (
+              <div className="anim-fade-up anim-halt-pulse arcade-panel border-arcade-red bg-arcade-red/10 px-4 py-3 mb-3 flex items-center gap-2.5">
+                <span className="text-xl leading-none">⛔</span>
+                <div>
+                  <div className="font-display font-extrabold text-sm text-bad uppercase tracking-wide">Trading Halted</div>
+                  <div className="text-xs text-arcade-ink/70">Circuit breakers have frozen the market. You can only watch until it lifts.</div>
+                </div>
+              </div>
+            )}
             {tab === 'terminal' && (
-              <div key={`narrative-${regime}`} className="anim-fade-up text-sm text-arcade-ink/80 leading-relaxed max-w-2xl">
+              <div
+                key={`narrative-${regime}`}
+                className={`anim-fade-up text-sm text-arcade-ink/80 leading-relaxed max-w-2xl border-l-2 pl-3 transition-colors duration-500 ${TONE_BORDER[mission.tone] ?? 'border-arcade-border'}`}
+              >
                 {mission.narrative.map((line, i) => (
                   <p key={i} className={i === mission.narrative.length - 1 ? 'italic font-semibold mt-1' : ''}>
                     {line}
@@ -718,12 +852,13 @@ export function Gameplay() {
                   setSelectedId={setSelectedStockId}
                   onBuy={attemptBuy}
                   onSell={attemptSell}
+                  disabled={halted}
                 />
               )}
               {tab === 'trade' && (
                 <div className="grid sm:grid-cols-2 gap-4">
                   {game.stocks.map((s) => (
-                    <TradeStockCard key={s.company.id} stock={s} cash={game.cash} onBuy={attemptBuy} onSell={attemptSell} />
+                    <TradeStockCard key={s.company.id} stock={s} cash={game.cash} onBuy={attemptBuy} onSell={attemptSell} disabled={halted} />
                   ))}
                 </div>
               )}
@@ -736,7 +871,7 @@ export function Gameplay() {
 
             <div className="flex flex-col gap-4">
               <ObjectivesCard objectives={objectives} justCompleted={justCompleted} />
-              {spotlightAchievement && <AchievementCard achievement={spotlightAchievement} />}
+              {spotlightAchievement && <AchievementCard key={spotlightAchievement.id} achievement={spotlightAchievement} />}
             </div>
           </div>
         </div>
