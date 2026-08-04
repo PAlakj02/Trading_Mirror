@@ -25,19 +25,21 @@
   --color-bad: #e5484d;
   --color-bad-dim: #fdeaea;
 
-  /* Arcade terminal theme -- additive, used only by the Gameplay screen */
-  --color-arcade-bg: #f4f5fa;
+  /* Gameplay screen tokens -- kept as separate variables so existing className
+     usages don't need touching everywhere, but every value below now matches
+     the main site palette 1:1, so there is one cohesive palette, not two. */
+  --color-arcade-bg: #f5f6fb;
   --color-arcade-surface: #ffffff;
-  --color-arcade-ink: #0c0d10;
+  --color-arcade-ink: #14161f;
   --color-arcade-muted: #6b7189;
-  --color-arcade-border: #14161f;
-  --color-arcade-neon: #c6f24e;
-  --color-arcade-neon-dark: #2b3a12;
-  --color-arcade-neon-text: #3f5311;
-  --color-arcade-purple: #6d3bd7;
+  --color-arcade-border: #e4e6f3;
+  --color-arcade-neon: #1fa971;
+  --color-arcade-neon-dark: #e3f8ee;
+  --color-arcade-neon-text: #ffffff;
+  --color-arcade-purple: #5b3df0;
   --color-arcade-purple-ink: #ffffff;
   --color-arcade-red: #e5484d;
-  --color-arcade-gray: #eef0f5;
+  --color-arcade-gray: #f0f1f9;
 }
 
 * {
@@ -46,6 +48,32 @@
 
 html, body, #root {
   height: 100%;
+}
+
+/* Most sizing in this app is rem-based, so scaling the root font-size scales
+   text/spacing/icons together as the viewport grows -- keeps phones/tablets
+   at their current compact sizing while laptops-and-up get a comfortable,
+   "not zoomed out" default instead of matching mobile's base size 1:1. */
+@media (min-width: 1024px) {
+  html {
+    font-size: 18px;
+  }
+}
+@media (min-width: 1536px) {
+  html {
+    font-size: 19px;
+  }
+}
+
+/* Lenis smooth-scroll: recommended defensive rules, no visual changes */
+html.lenis, html.lenis body {
+  height: auto;
+}
+.lenis.lenis-smooth {
+  scroll-behavior: auto !important;
+}
+.lenis.lenis-stopped {
+  overflow: hidden;
 }
 
 body {
@@ -164,9 +192,9 @@ h1, h2, h3, .font-display {
   50% { box-shadow: 0 0 0 10px rgba(229, 72, 77, 0); }
 }
 @keyframes achievementGlow {
-  0% { box-shadow: 0 0 0 0 rgba(198, 242, 78, 0.7); transform: scale(1); }
-  40% { box-shadow: 0 0 0 14px rgba(198, 242, 78, 0); transform: scale(1.03); }
-  100% { box-shadow: 0 0 0 0 rgba(198, 242, 78, 0); transform: scale(1); }
+  0% { box-shadow: 0 0 0 0 rgba(31, 169, 113, 0.6); transform: scale(1); }
+  40% { box-shadow: 0 0 0 14px rgba(31, 169, 113, 0); transform: scale(1.03); }
+  100% { box-shadow: 0 0 0 0 rgba(31, 169, 113, 0); transform: scale(1); }
 }
 
 .anim-countdown-ring { animation: countdownDrain var(--countdown-seconds, 8s) linear forwards; }
@@ -189,35 +217,34 @@ h1, h2, h3, .font-display {
 
 .arcade-panel {
   background: var(--color-arcade-surface);
-  border: 2px solid var(--color-arcade-border);
-  border-radius: 14px;
+  border: 1px solid var(--color-arcade-border);
+  border-radius: 16px;
 }
 
 .arcade-shadow {
-  box-shadow: 4px 4px 0 0 var(--color-arcade-border);
+  box-shadow: 0 4px 14px -4px rgba(20, 22, 31, 0.12), 0 1px 2px 0 rgba(20, 22, 31, 0.05);
 }
 
 .arcade-shadow-sm {
-  box-shadow: 3px 3px 0 0 var(--color-arcade-border);
+  box-shadow: 0 1px 2px 0 rgba(20, 22, 31, 0.06);
 }
 
 .arcade-press {
-  transition: transform 0.1s ease-out, box-shadow 0.1s ease-out;
+  transition: transform 0.1s ease-out;
 }
 .arcade-press:active {
-  transform: translate(3px, 3px);
-  box-shadow: 0 0 0 0 var(--color-arcade-border);
+  transform: scale(0.97);
 }
 
 .arcade-btn {
-  border: 2px solid var(--color-arcade-border);
-  border-radius: 10px;
-  font-weight: 800;
-  letter-spacing: 0.02em;
+  border: 1px solid var(--color-arcade-border);
+  border-radius: 12px;
+  font-weight: 700;
+  letter-spacing: 0.01em;
 }
 
 .arcade-pill {
-  border: 2px solid var(--color-arcade-border);
+  border: 1px solid var(--color-arcade-border);
   border-radius: 999px;
   font-weight: 700;
   font-size: 11px;

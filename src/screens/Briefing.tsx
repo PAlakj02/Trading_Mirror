@@ -17,7 +17,7 @@ export function Briefing() {
   const callout = MECHANIC_CALLOUT[scenario.mechanic.type];
 
   return (
-    <div className="max-w-2xl mx-auto py-16 px-6">
+    <div className="max-w-2xl xl:max-w-3xl mx-auto py-16 px-6">
       <ScrollReveal>
         <div className="text-center mb-8">
           <div className="inline-flex items-center justify-center w-20 h-20 rounded-3xl bg-primary-dim text-4xl mb-5">

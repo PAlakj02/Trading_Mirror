@@ -36,7 +36,7 @@ export function Intro() {
   };
 
   return (
-    <div className="max-w-3xl mx-auto py-16 px-6">
+    <div className="max-w-3xl xl:max-w-4xl mx-auto py-16 px-6">
       {/* Hero */}
       <div className="text-center mb-8">
         <div className="inline-flex items-center justify-center w-20 h-20 rounded-3xl bg-gradient-to-br from-primary to-accent text-4xl mb-5 shadow-sm">

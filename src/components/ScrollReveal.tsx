@@ -1,7 +1,9 @@
 import type { ReactNode } from 'react';
-import { useInView } from '../hooks/useInView';
+import { motion, useReducedMotion } from 'framer-motion';
 
-/** Fades/slides a section in the first time it scrolls into view. */
+/** Fades/slides a section in the first time it scrolls into view.
+ *  Same external API as before (children/className/delayMs) -- only the
+ *  animation engine underneath changed, from a CSS transition to Framer Motion. */
 export function ScrollReveal({
   children,
   className = '',
@@ -11,14 +13,21 @@ export function ScrollReveal({
   className?: string;
   delayMs?: number;
 }) {
-  const { ref, inView } = useInView<HTMLDivElement>();
+  const shouldReduceMotion = useReducedMotion();
+
+  if (shouldReduceMotion) {
+    return <div className={className}>{children}</div>;
+  }
+
   return (
-    <div
-      ref={ref}
-      className={`${className} transition-all duration-700 ease-out ${inView ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-8'}`}
-      style={{ transitionDelay: inView ? `${delayMs}ms` : '0ms' }}
+    <motion.div
+      className={className}
+      initial={{ opacity: 0, y: 20 }}
+      whileInView={{ opacity: 1, y: 0 }}
+      viewport={{ once: true, amount: 0.2 }}
+      transition={{ duration: 0.35, delay: delayMs / 1000, ease: 'easeOut' }}
     >
       {children}
-    </div>
+    </motion.div>
   );
 }

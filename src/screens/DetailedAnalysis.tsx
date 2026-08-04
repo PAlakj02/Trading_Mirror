@@ -115,7 +115,7 @@ export function DetailedAnalysis({ onBack }: { onBack: () => void }) {
   rows.sort((a, b) => a.day - b.day || a.order - b.order);
 
   return (
-    <div className="max-w-4xl mx-auto py-10 px-6">
+    <div className="max-w-4xl xl:max-w-5xl mx-auto py-10 px-6">
       <Reveal index={0} className="mb-6">
         <button onClick={onBack} className="text-sm font-semibold text-muted hover:text-ink mb-3 inline-flex items-center gap-1.5">
           ← Back to summary

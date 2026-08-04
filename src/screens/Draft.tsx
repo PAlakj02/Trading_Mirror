@@ -21,7 +21,7 @@ export function Draft() {
     .filter((c): c is (typeof pool)[number] => Boolean(c));
 
   return (
-    <div className="max-w-6xl mx-auto py-10 px-6">
+    <div className="max-w-6xl 2xl:max-w-7xl mx-auto py-10 px-6">
       <h1 className="font-display text-2xl font-bold mb-1">Assemble your squad</h1>
       <p className="text-muted mb-6">
         Pick {sessionLength.draftSize} real companies to build this round's tradable universe -- buy what you know.

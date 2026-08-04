@@ -1,10 +1,26 @@
 import { useRef } from 'react';
+import { motion } from 'framer-motion';
 import { LogoBadge } from '../components/Logo';
 import { Button } from '../components/ui';
 import { ScrollReveal } from '../components/ScrollReveal';
 import { useInView } from '../hooks/useInView';
 import { useCountUp } from '../hooks/useCountUp';
 import type { Section } from '../components/TopNav';
+
+/** Wraps a Button (or any inline element) with a subtle, fast hover/tap scale --
+ *  additive motion only, the wrapped element's own styling is untouched. */
+function HoverScale({ children, className = '' }: { children: React.ReactNode; className?: string }) {
+  return (
+    <motion.span
+      className={`inline-block ${className}`}
+      whileHover={{ scale: 1.03 }}
+      whileTap={{ scale: 0.97 }}
+      transition={{ duration: 0.2, ease: 'easeOut' }}
+    >
+      {children}
+    </motion.span>
+  );
+}
 
 // Placeholder content -- the stakeholder will replace title/copy later.
 
@@ -108,7 +124,12 @@ function BackgroundDecor() {
 function FeatureCard({ feature, index }: { feature: (typeof FEATURES)[number]; index: number }) {
   return (
     <ScrollReveal delayMs={index * 120}>
-      <div className="group relative bg-surface border border-border rounded-2xl p-6 shadow-sm hover:shadow-lg hover:-translate-y-1 transition-all duration-200">
+      <motion.div
+        className="group relative bg-surface border border-border rounded-2xl p-6 shadow-sm"
+        whileHover={{ y: -4, boxShadow: '0 12px 24px -12px rgba(20,22,31,0.18)' }}
+        whileTap={{ scale: 0.99 }}
+        transition={{ duration: 0.25, ease: 'easeOut' }}
+      >
         <div className="text-[11px] font-bold text-muted tracking-wide mb-4">{feature.step}</div>
         <div
           className={`w-12 h-12 rounded-xl flex items-center justify-center text-2xl mb-4 transition-transform duration-300 group-hover:scale-110 group-hover:-rotate-6 ${TONE_BG[feature.tone]}`}
@@ -117,7 +138,7 @@ function FeatureCard({ feature, index }: { feature: (typeof FEATURES)[number]; i
         </div>
         <div className="font-display font-bold text-base mb-1.5">{feature.title}</div>
         <p className="text-sm text-muted leading-relaxed">{feature.text}</p>
-      </div>
+      </motion.div>
     </ScrollReveal>
   );
 }
@@ -142,7 +163,7 @@ export function Home({ onNavigate }: { onNavigate: (section: Section) => void })
       {/* Hero */}
       <section className="relative overflow-hidden">
         <BackgroundDecor />
-        <div className="relative max-w-3xl mx-auto py-24 px-6 text-center">
+        <ScrollReveal className="relative max-w-3xl xl:max-w-4xl 2xl:max-w-5xl mx-auto py-24 px-6 text-center">
           <div className="flex justify-center mb-6">
             <div className="anim-float-slow">
               <LogoBadge size={64} />
@@ -164,27 +185,31 @@ export function Home({ onNavigate }: { onNavigate: (section: Section) => void })
           <HeroChart />
 
           <div className="flex items-center justify-center gap-3 flex-wrap mb-4 mt-6">
-            <Button
-              variant="primary"
-              className="text-base px-9 py-4 rounded-2xl shadow-md hover:shadow-lg hover:scale-[1.02] active:scale-[0.99] transition-transform"
-              onClick={() => onNavigate('play')}
-            >
-              Play now →
-            </Button>
-            <Button
-              variant="ghost"
-              className="text-base px-9 py-4 rounded-2xl"
-              onClick={() => onNavigate('learn')}
-            >
-              Learn the basics
-            </Button>
+            <HoverScale>
+              <Button
+                variant="primary"
+                className="text-base px-9 py-4 rounded-2xl shadow-md hover:shadow-lg"
+                onClick={() => onNavigate('play')}
+              >
+                Play now →
+              </Button>
+            </HoverScale>
+            <HoverScale>
+              <Button
+                variant="ghost"
+                className="text-base px-9 py-4 rounded-2xl"
+                onClick={() => onNavigate('learn')}
+              >
+                Learn the basics
+              </Button>
+            </HoverScale>
           </div>
           <p className="text-xs text-muted">Free &middot; No real money &middot; Takes about 5-20 minutes</p>
-        </div>
+        </ScrollReveal>
       </section>
 
       {/* Trust stats */}
-      <ScrollReveal className="max-w-2xl mx-auto px-6 pb-16">
+      <ScrollReveal className="max-w-2xl xl:max-w-3xl mx-auto px-6 pb-16">
         <div className="grid grid-cols-3 gap-4">
           {STATS.map((s, i) => (
             <StatBlock key={s.label} stat={s} index={i} />
@@ -193,7 +218,7 @@ export function Home({ onNavigate }: { onNavigate: (section: Section) => void })
       </ScrollReveal>
 
       {/* Feature cards */}
-      <section className="max-w-5xl mx-auto px-6 pb-24">
+      <section className="max-w-5xl xl:max-w-6xl 2xl:max-w-7xl mx-auto px-6 pb-24">
         <ScrollReveal className="text-center mb-10">
           <div className="text-xs font-bold uppercase tracking-wide text-muted mb-2">How it works</div>
           <h2 className="font-display text-2xl sm:text-3xl font-extrabold tracking-tight">Three steps, one honest mirror</h2>
@@ -206,19 +231,21 @@ export function Home({ onNavigate }: { onNavigate: (section: Section) => void })
       </section>
 
       {/* Closing CTA */}
-      <ScrollReveal className="max-w-3xl mx-auto px-6 pb-24 text-center">
+      <ScrollReveal className="max-w-3xl xl:max-w-4xl mx-auto px-6 pb-24 text-center">
         <div className="bg-primary-dim border border-primary/20 rounded-3xl p-10">
           <div className="font-display text-xl font-bold mb-2">Ready to see your patterns?</div>
           <p className="text-sm text-muted mb-6 max-w-md mx-auto">
             One short round is all it takes to get your first behavior report.
           </p>
-          <Button
-            variant="primary"
-            className="text-base px-9 py-4 rounded-2xl shadow-md hover:shadow-lg hover:scale-[1.02] active:scale-[0.99] transition-transform"
-            onClick={() => onNavigate('play')}
-          >
-            Play now →
-          </Button>
+          <HoverScale>
+            <Button
+              variant="primary"
+              className="text-base px-9 py-4 rounded-2xl shadow-md hover:shadow-lg"
+              onClick={() => onNavigate('play')}
+            >
+              Play now →
+            </Button>
+          </HoverScale>
         </div>
       </ScrollReveal>
     </div>

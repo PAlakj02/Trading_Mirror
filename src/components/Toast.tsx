@@ -6,6 +6,8 @@ export interface ToastItem {
   message: string;
   /** Crash/halt/hype-class events -- shown a little longer than routine news. */
   important?: boolean;
+  /** Short label communicating what kind of news this is (Market-Moving, Hype, Rumor, ...). */
+  category?: string;
 }
 
 const TONE_STYLE: Record<ToastItem['tone'], string> = {
@@ -19,7 +21,7 @@ const TONE_ICON: Record<ToastItem['tone'], string> = { good: '📈', bad: '📉'
 const NORMAL_DWELL_MS = 6000;
 const IMPORTANT_DWELL_MS = 9000;
 const EXIT_MS = 320;
-const MAX_VISIBLE = 4;
+const MAX_VISIBLE = 3;
 
 function ToastCard({ toast, onDismiss }: { toast: ToastItem; onDismiss: (id: string) => void }) {
   const [leaving, setLeaving] = useState(false);
@@ -40,10 +42,21 @@ function ToastCard({ toast, onDismiss }: { toast: ToastItem; onDismiss: (id: str
 
   return (
     <div
-      className={`rounded-xl border px-3 py-2.5 text-xs whitespace-pre-line leading-snug shadow-sm ${TONE_STYLE[toast.tone]} ${
-        toast.important ? 'font-bold' : 'font-medium'
+      className={`relative rounded-xl border pl-3 pr-7 py-2.5 text-xs whitespace-pre-line leading-snug shadow-sm ${TONE_STYLE[toast.tone]} ${
+        toast.important ? 'font-bold border-l-4' : 'font-medium'
       } ${leaving ? 'anim-toast-out' : 'anim-toast-in'}`}
     >
+      <button
+        type="button"
+        onClick={() => setLeaving(true)}
+        aria-label="Dismiss notification"
+        className="absolute top-1.5 right-1.5 w-5 h-5 flex items-center justify-center rounded-full text-current/70 hover:bg-current/10 hover:text-current text-sm leading-none"
+      >
+        ×
+      </button>
+      {toast.category && (
+        <div className="text-[9px] font-extrabold uppercase tracking-wide opacity-70 mb-0.5">{toast.category}</div>
+      )}
       <span className="mr-1.5">{toast.important ? '❗' : TONE_ICON[toast.tone]}</span>
       {toast.message}
     </div>
@@ -54,7 +67,7 @@ export function ToastStack({ toasts, onDismiss }: { toasts: ToastItem[]; onDismi
   const visible = toasts.slice(-MAX_VISIBLE);
   if (visible.length === 0) return null;
   return (
-    <div className="fixed top-4 right-4 z-40 flex flex-col gap-2 max-w-xs w-full">
+    <div className="fixed top-20 right-4 z-50 flex flex-col gap-2 max-w-[280px] w-full">
       {visible.map((t) => (
         <ToastCard key={t.id} toast={t} onDismiss={onDismiss} />
       ))}

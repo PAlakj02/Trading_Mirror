@@ -6,7 +6,6 @@ import type { Company } from './types';
 export const COMPANY_POOL: Company[] = [
   { id: 'aapl', name: 'Apple', ticker: 'AAPL', sector: 'Tech', tier: 2, color: '#333333' },
   { id: 'msft', name: 'Microsoft', ticker: 'MSFT', sector: 'Tech', tier: 2, color: '#0078D4' },
-  { id: 'nvda', name: 'Nvidia', ticker: 'NVDA', sector: 'Tech', tier: 4, color: '#76B900' },
   { id: 'googl', name: 'Google (Alphabet)', ticker: 'GOOGL', sector: 'Tech', tier: 2, color: '#4285F4' },
   { id: 'meta', name: 'Meta', ticker: 'META', sector: 'Tech', tier: 3, color: '#0866FF' },
 
@@ -23,9 +22,11 @@ export const COMPANY_POOL: Company[] = [
   { id: 'tsla', name: 'Tesla', ticker: 'TSLA', sector: 'Auto', tier: 5, color: '#CC0000' },
   { id: 'f', name: 'Ford', ticker: 'F', sector: 'Auto', tier: 2, color: '#00095B' },
   { id: 'rivn', name: 'Rivian', ticker: 'RIVN', sector: 'Auto', tier: 5, color: '#0B2E33' },
+  { id: 'tm', name: 'Toyota', ticker: 'TM', sector: 'Auto', tier: 1, color: '#EB0A1E' },
 
   { id: 'dis', name: 'Disney', ticker: 'DIS', sector: 'Media', tier: 3, color: '#113CCF' },
   { id: 'nflx', name: 'Netflix', ticker: 'NFLX', sector: 'Media', tier: 4, color: '#E50914' },
+  { id: 'para', name: 'Paramount', ticker: 'PARA', sector: 'Media', tier: 3, color: '#0064FF' },
 
   { id: 'v', name: 'Visa', ticker: 'V', sector: 'Finance', tier: 2, color: '#1A1F71' },
   { id: 'pypl', name: 'PayPal', ticker: 'PYPL', sector: 'Finance', tier: 3, color: '#003087' },

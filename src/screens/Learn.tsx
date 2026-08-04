@@ -47,7 +47,7 @@ export function Learn({ onNavigate }: { onNavigate: (section: Section) => void }
   const progress = Math.round((exploredIds.size / LEARN_TOPICS.length) * 100);
 
   return (
-    <div className="max-w-3xl mx-auto py-14 px-6">
+    <div className="max-w-3xl xl:max-w-4xl 2xl:max-w-5xl mx-auto py-14 px-6">
       <ScrollReveal>
         <h1 className="font-display text-3xl font-extrabold tracking-tight mb-2">Learn the biases</h1>
         <p className="text-muted mb-4">
@@ -63,7 +63,7 @@ export function Learn({ onNavigate }: { onNavigate: (section: Section) => void }
         </div>
       </ScrollReveal>
 
-      <div className="flex flex-col gap-3 mb-10">
+      <div className="grid items-start gap-3 mb-10 lg:grid-cols-2">
         {LEARN_TOPICS.map((topic, i) => (
           <TopicCard
             key={topic.name}
@@ -76,16 +76,6 @@ export function Learn({ onNavigate }: { onNavigate: (section: Section) => void }
           />
         ))}
       </div>
-
-      <ScrollReveal delayMs={LEARN_TOPICS.length * 90} className="mb-10">
-        <div className="border border-dashed border-border rounded-2xl p-5 text-center bg-surface-2">
-          <div className="text-2xl mb-2">🧩</div>
-          <div className="font-display font-bold text-sm mb-1">More topics coming soon</div>
-          <p className="text-xs text-muted max-w-sm mx-auto leading-relaxed">
-            This library is still growing -- deeper dives on individual biases and real-world case studies are on the way.
-          </p>
-        </div>
-      </ScrollReveal>
 
       <ScrollReveal className="text-center">
         <Button variant="primary" className="text-base px-8 py-3.5" onClick={() => onNavigate('play')}>

@@ -1,3 +1,5 @@
+import { motion } from 'framer-motion';
+
 export type GameplayTab = 'terminal' | 'portfolio' | 'trade' | 'journal' | 'insights';
 
 const NAV_ITEMS: { id: GameplayTab; label: string; icon: string }[] = [
@@ -18,31 +20,33 @@ export function Sidebar({
   onEndSession: () => void;
 }) {
   return (
-    <aside className="hidden md:flex md:w-[76px] lg:w-[220px] flex-none flex-col justify-between border-r-2 border-arcade-border bg-arcade-surface p-3 lg:p-4">
+    <aside className="flex w-[220px] flex-none flex-col justify-between border-r border-arcade-border bg-arcade-surface p-4">
       <div>
         <div className="mb-6 px-1">
-          <div className="font-display font-extrabold text-sm lg:text-lg tracking-tight">
-            <span className="hidden lg:inline">🪞 TRADING_MIRROR</span>
-            <span className="lg:hidden text-xl">🪞</span>
-          </div>
-          <div className="hidden lg:block text-[10px] text-arcade-muted font-semibold mt-0.5">SESSION: ACTIVE</div>
+          <div className="font-display font-extrabold text-lg tracking-tight">🪞 Trading Mirror</div>
+          <div className="text-[10px] text-arcade-muted font-semibold mt-0.5 uppercase tracking-wide">Session Active</div>
         </div>
 
-        <nav className="flex flex-col gap-2">
+        <nav className="flex flex-col gap-1.5">
           {NAV_ITEMS.map((item) => {
             const isActive = active === item.id;
             return (
               <button
                 key={item.id}
                 onClick={() => onSelect(item.id)}
-                className={`arcade-press flex items-center gap-2.5 rounded-lg border-2 px-3 py-2.5 text-left font-bold text-xs lg:text-sm transition-colors ${
-                  isActive
-                    ? 'border-arcade-border bg-arcade-neon text-arcade-neon-text arcade-shadow-sm'
-                    : 'border-transparent text-arcade-ink hover:bg-arcade-gray'
+                className={`relative flex items-center gap-2.5 rounded-xl px-3 py-2.5 text-left font-semibold text-sm transition-colors ${
+                  isActive ? 'text-primary' : 'text-arcade-ink hover:bg-arcade-gray'
                 }`}
               >
+                {isActive && (
+                  <motion.span
+                    layoutId="sidebar-active-pill"
+                    className="absolute inset-0 bg-primary-dim rounded-xl -z-10"
+                    transition={{ duration: 0.25, ease: 'easeOut' }}
+                  />
+                )}
                 <span className="text-base leading-none">{item.icon}</span>
-                <span className="hidden lg:inline uppercase tracking-wide">{item.label}</span>
+                <span className="tracking-wide">{item.label}</span>
               </button>
             );
           })}
@@ -51,10 +55,9 @@ export function Sidebar({
 
       <button
         onClick={onEndSession}
-        className="arcade-btn arcade-shadow arcade-press bg-arcade-purple text-arcade-purple-ink py-3 px-2 text-xs lg:text-sm uppercase"
+        className="arcade-btn arcade-shadow-sm arcade-press bg-arcade-gray text-arcade-ink py-2.5 px-2 text-sm"
       >
-        <span className="hidden lg:inline">End Session</span>
-        <span className="lg:hidden">⏹</span>
+        End Session
       </button>
     </aside>
   );
