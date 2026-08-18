@@ -12,6 +12,9 @@ dist
 dist-ssr
 *.local
 
+# Env vars -- .env.example stays tracked as the template
+.env
+
 # Editor directories and files
 .vscode/*
 !.vscode/extensions.json
