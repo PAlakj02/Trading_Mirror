@@ -1,9 +1,11 @@
 import { useState } from 'react';
+import { AuthProvider, useAuth } from './state/AuthContext';
 import { GameProvider, useGame } from './state/GameContext';
 import { useSmoothScroll } from './hooks/useSmoothScroll';
 import { TopNav, type Section } from './components/TopNav';
 import { Home } from './screens/Home';
 import { Learn } from './screens/Learn';
+import { Auth } from './screens/Auth';
 import { Intro } from './screens/Intro';
 import { Draft } from './screens/Draft';
 import { Briefing } from './screens/Briefing';
@@ -12,7 +14,12 @@ import { ReportSection } from './screens/ReportSection';
 import { ResumePrompt } from './screens/ResumePrompt';
 
 function PlaySection() {
+  const { user, authLoading } = useAuth();
   const { state } = useGame();
+
+  if (authLoading) return null;
+  if (!user) return <Auth />;
+
   switch (state.screen) {
     case 'draft':
       return <Draft />;
@@ -29,6 +36,7 @@ function PlaySection() {
 
 function AppShell() {
   const [section, setSection] = useState<Section>('home');
+  const { user, logOut } = useAuth();
   const { pendingResume, resumeSession, dismissResume } = useGame();
   useSmoothScroll();
 
@@ -39,22 +47,34 @@ function AppShell() {
 
   return (
     <div className="min-h-screen bg-bg">
-      <TopNav active={section} onNavigate={setSection} />
+      <TopNav
+        active={section}
+        onNavigate={setSection}
+        user={user}
+        onLogout={() => {
+          logOut();
+          setSection('home');
+        }}
+      />
       <div key={section} className="anim-page-fade">
         {section === 'home' && <Home onNavigate={setSection} />}
         {section === 'learn' && <Learn onNavigate={setSection} />}
         {section === 'play' && <PlaySection />}
       </div>
-      {pendingResume && <ResumePrompt onResume={handleResume} onDismiss={dismissResume} />}
+      {user && pendingResume && (
+        <ResumePrompt finished={pendingResume.game?.finished ?? false} onResume={handleResume} onDismiss={dismissResume} />
+      )}
     </div>
   );
 }
 
 function App() {
   return (
-    <GameProvider>
-      <AppShell />
-    </GameProvider>
+    <AuthProvider>
+      <GameProvider>
+        <AppShell />
+      </GameProvider>
+    </AuthProvider>
   );
 }
 

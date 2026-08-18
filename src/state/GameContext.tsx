@@ -1,38 +1,47 @@
-import { createContext, useContext, useEffect, useMemo, useReducer, useState, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, useMemo, useReducer, useRef, useState, type ReactNode } from 'react';
+import { deleteDoc, doc, getDoc, setDoc } from 'firebase/firestore';
 import { advanceTurn, buy, initGame, sell } from '../engine/simulation';
 import { generateCheckInTurns } from '../engine/regimes';
 import { pickScenario } from '../engine/scenarios';
 import { DEFAULT_STARTING_CASH } from '../engine/types';
 import type { CheckIn, EmotionKey, GameState, SessionLength } from '../engine/types';
+import { db } from '../lib/firebase';
+import { useAuth } from './AuthContext';
 
 export type Screen = 'intro' | 'draft' | 'briefing' | 'gameplay' | 'report';
 
-// Browser-local autosave -- no accounts/login. Ties progress to this specific
-// browser only; clearing site data or switching devices loses it, same as any
-// other local-only browser game save.
-const STORAGE_KEY = 'trading-mirror-session-v1';
+// One session doc per account -- testing-phase scope is one account, one
+// active game, one completed report at a time. A fresh save simply overwrites
+// the previous one.
+const sessionRef = (uid: string) => doc(db, 'sessions', uid);
 
-function loadSavedSession(): AppState | null {
+async function loadSavedSession(uid: string): Promise<AppState | null> {
   try {
-    const raw = localStorage.getItem(STORAGE_KEY);
-    if (!raw) return null;
-    const parsed = JSON.parse(raw) as AppState;
-    if (!parsed || parsed.screen === 'intro') return null;
-    return parsed;
-  } catch {
+    const snap = await getDoc(sessionRef(uid));
+    if (!snap.exists()) return null;
+    const saved = snap.data() as AppState;
+    if (!saved || saved.screen === 'intro') return null;
+    return saved;
+  } catch (err) {
+    // eslint-disable-next-line no-console
+    console.error('Trading Mirror: failed to load saved session from Firestore.', err);
     return null;
   }
 }
 
-function saveSession(state: AppState) {
+async function saveSession(uid: string, state: AppState) {
   try {
     if (state.screen === 'intro') {
-      localStorage.removeItem(STORAGE_KEY);
+      await deleteDoc(sessionRef(uid));
     } else {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+      await setDoc(sessionRef(uid), state);
     }
-  } catch {
-    // localStorage unavailable (private browsing, quota, etc.) -- resume is a nice-to-have, fail silently
+  } catch (err) {
+    // network hiccup, or Firestore not provisioned / rules not published yet --
+    // autosave is best-effort and will retry on the next change, but log loudly
+    // since a silent failure here looks identical to "nothing to resume."
+    // eslint-disable-next-line no-console
+    console.error('Trading Mirror: failed to save session to Firestore.', err);
   }
 }
 
@@ -168,18 +177,40 @@ interface GameContextValue {
 const GameContext = createContext<GameContextValue | null>(null);
 
 export function GameProvider({ children }: { children: ReactNode }) {
+  const { user } = useAuth();
+  const uid = user?.uid ?? null;
   const [state, dispatch] = useReducer(reducer, initialState);
   const [pendingResume, setPendingResume] = useState<AppState | null>(null);
+  // Guards autosave until the remote fetch for the *current* uid has resolved,
+  // so we never overwrite a real saved session with a fresh local initialState
+  // while it's still loading (or write one account's state under another's).
+  const loadedForUid = useRef<string | null>(null);
 
-  // check once on mount for a session left over from a previous visit
+  // On login/logout/account switch: drop any local game state and check
+  // Firestore for a session left over from a previous visit on this account.
   useEffect(() => {
-    setPendingResume(loadSavedSession());
-  }, []);
+    let cancelled = false;
+    loadedForUid.current = null;
+    dispatch({ type: 'RESTART' });
+    setPendingResume(null);
 
-  // autosave on every change; clears itself once back at the intro screen (fresh/finished-and-reset)
+    if (!uid) return;
+    loadSavedSession(uid).then((saved) => {
+      if (cancelled) return;
+      if (saved) setPendingResume(saved);
+      loadedForUid.current = uid;
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [uid]);
+
+  // Autosave on every change, once loaded for this account; clears itself
+  // once back at the intro screen (fresh/finished-and-restarted).
   useEffect(() => {
-    saveSession(state);
-  }, [state]);
+    if (!uid || loadedForUid.current !== uid) return;
+    saveSession(uid, state);
+  }, [state, uid]);
 
   const resumeSession = () => {
     setPendingResume((saved) => {
@@ -190,11 +221,7 @@ export function GameProvider({ children }: { children: ReactNode }) {
 
   const dismissResume = () => {
     setPendingResume(null);
-    try {
-      localStorage.removeItem(STORAGE_KEY);
-    } catch {
-      // ignore
-    }
+    if (uid) deleteDoc(sessionRef(uid)).catch(() => {});
   };
 
   const value = useMemo(

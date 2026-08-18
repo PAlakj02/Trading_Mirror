@@ -1,4 +1,5 @@
 import { motion } from 'framer-motion';
+import { useRef, useState } from 'react';
 
 export type GameplayTab = 'terminal' | 'portfolio' | 'trade' | 'journal' | 'insights';
 
@@ -19,6 +20,23 @@ export function Sidebar({
   onSelect: (tab: GameplayTab) => void;
   onEndSession: () => void;
 }) {
+  // "End Session" permanently deletes the saved round -- require a second
+  // click within a few seconds instead of firing on the first tap, so it
+  // can't be mistaken for a "pause for now" action.
+  const [confirming, setConfirming] = useState(false);
+  const revertTimer = useRef<number | null>(null);
+
+  const handleEndSessionClick = () => {
+    if (confirming) {
+      if (revertTimer.current) window.clearTimeout(revertTimer.current);
+      setConfirming(false);
+      onEndSession();
+      return;
+    }
+    setConfirming(true);
+    revertTimer.current = window.setTimeout(() => setConfirming(false), 3000);
+  };
+
   return (
     <aside className="flex w-[220px] flex-none flex-col justify-between border-r border-arcade-border bg-arcade-surface p-4">
       <div>
@@ -54,10 +72,12 @@ export function Sidebar({
       </div>
 
       <button
-        onClick={onEndSession}
-        className="arcade-btn arcade-shadow-sm arcade-press bg-arcade-gray text-arcade-ink py-2.5 px-2 text-sm"
+        onClick={handleEndSessionClick}
+        className={`arcade-btn arcade-shadow-sm arcade-press py-2.5 px-2 text-sm ${
+          confirming ? 'bg-bad text-white' : 'bg-arcade-gray text-arcade-ink'
+        }`}
       >
-        End Session
+        {confirming ? 'Click again to confirm' : 'End Session'}
       </button>
     </aside>
   );

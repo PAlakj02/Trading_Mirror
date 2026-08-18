@@ -1,4 +1,5 @@
 import { motion } from 'framer-motion';
+import type { User } from 'firebase/auth';
 import { LogoMark } from './Logo';
 
 export type Section = 'home' | 'play' | 'learn';
@@ -8,7 +9,17 @@ const NAV_ITEMS: { id: Section; label: string }[] = [
   { id: 'learn', label: 'Learn' },
 ];
 
-export function TopNav({ active, onNavigate }: { active: Section; onNavigate: (section: Section) => void }) {
+export function TopNav({
+  active,
+  onNavigate,
+  user,
+  onLogout,
+}: {
+  active: Section;
+  onNavigate: (section: Section) => void;
+  user: User | null;
+  onLogout: () => void;
+}) {
   return (
     <header className="sticky top-0 z-30 bg-surface/90 backdrop-blur-sm border-b border-border">
       <div className="max-w-6xl mx-auto px-6 h-16 flex items-center justify-between">
@@ -44,6 +55,23 @@ export function TopNav({ active, onNavigate }: { active: Section; onNavigate: (s
           >
             Play →
           </button>
+
+          {user ? (
+            <button
+              onClick={onLogout}
+              title={user.email ?? undefined}
+              className="ml-2 px-3.5 py-1.5 text-sm font-semibold text-muted hover:text-ink transition-colors rounded-full"
+            >
+              Log out
+            </button>
+          ) : (
+            <button
+              onClick={() => onNavigate('play')}
+              className="ml-2 px-3.5 py-1.5 text-sm font-semibold text-muted hover:text-ink transition-colors rounded-full"
+            >
+              Log in
+            </button>
+          )}
         </nav>
       </div>
     </header>
