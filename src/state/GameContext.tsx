@@ -24,7 +24,7 @@ async function loadSavedSession(uid: string): Promise<AppState | null> {
     return saved;
   } catch (err) {
     // eslint-disable-next-line no-console
-    console.error('Trading Mirror: failed to load saved session from Firestore.', err);
+    console.error('Trade of Minds: failed to load saved session from Firestore.', err);
     return null;
   }
 }
@@ -41,7 +41,7 @@ async function saveSession(uid: string, state: AppState) {
     // autosave is best-effort and will retry on the next change, but log loudly
     // since a silent failure here looks identical to "nothing to resume."
     // eslint-disable-next-line no-console
-    console.error('Trading Mirror: failed to save session to Firestore.', err);
+    console.error('Trade of Minds: failed to save session to Firestore.', err);
   }
 }
 

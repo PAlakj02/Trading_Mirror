@@ -51,7 +51,7 @@ export function Learn({ onNavigate }: { onNavigate: (section: Section) => void }
       <ScrollReveal>
         <h1 className="font-display text-3xl font-extrabold tracking-tight mb-2">Learn the biases</h1>
         <p className="text-muted mb-4">
-          These are the behavioral patterns The Trading Mirror looks for while you play -- tap a card to expand it.
+          These are the behavioral patterns The Trade of Minds looks for while you play -- tap a card to expand it.
         </p>
         <div className="flex items-center gap-3 mb-8">
           <div className="flex-1 h-2 rounded-full bg-surface-2 overflow-hidden">

@@ -100,7 +100,7 @@ export function Report({ onViewDetailed }: { onViewDetailed: () => void }) {
   return (
     <div className="max-w-4xl xl:max-w-5xl mx-auto py-10 px-6">
       <Reveal index={0}>
-        <h1 className="font-display text-2xl font-bold mb-1">Your Trading Mirror</h1>
+        <h1 className="font-display text-2xl font-bold mb-1">Your Trade of Minds</h1>
         <p className="text-muted mb-6">
           {summary.tradeCount} trades over {game.sessionLength.turns} days. This report is about how you played, not how much you made.
         </p>

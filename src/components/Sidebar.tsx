@@ -41,7 +41,7 @@ export function Sidebar({
     <aside className="flex w-[220px] flex-none flex-col justify-between border-r border-arcade-border bg-arcade-surface p-4">
       <div>
         <div className="mb-6 px-1">
-          <div className="font-display font-extrabold text-lg tracking-tight">🪞 Trading Mirror</div>
+          <div className="font-display font-extrabold text-lg tracking-tight">🪞 Trade of Minds</div>
           <div className="text-[10px] text-arcade-muted font-semibold mt-0.5 uppercase tracking-wide">Session Active</div>
         </div>
 

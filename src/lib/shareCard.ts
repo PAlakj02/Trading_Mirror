@@ -43,7 +43,7 @@ export function renderShareCard(data: ShareCardData): HTMLCanvasElement {
   // header
   ctx.fillStyle = '#14161f';
   ctx.font = '700 40px "Plus Jakarta Sans", sans-serif';
-  ctx.fillText('🪞 The Trading Mirror', 60, 90);
+  ctx.fillText('🪞 The Trade of Minds', 60, 90);
   ctx.font = '500 20px Inter, sans-serif';
   ctx.fillStyle = '#6b7189';
   ctx.fillText(`Season report · ${data.tradeCount} trades over ${data.turns} days`, 60, 122);
@@ -131,7 +131,7 @@ export function downloadShareCard(data: ShareCardData) {
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = 'trading-mirror-report.png';
+    a.download = 'trade-of-minds-report.png';
     document.body.appendChild(a);
     a.click();
     document.body.removeChild(a);

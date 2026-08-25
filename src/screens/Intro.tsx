@@ -43,7 +43,7 @@ export function Intro() {
           🪞
         </div>
         <h1 className="font-display text-5xl font-extrabold tracking-tight mb-3">
-          The Trading <span className="text-primary">Mirror</span>
+          The Trade of <span className="text-primary">Minds</span>
         </h1>
         <p className="text-muted max-w-md mx-auto text-base leading-relaxed">
           A short investing mission that reflects how you make decisions under pressure -- not just what happened to your money.

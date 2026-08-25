@@ -25,7 +25,7 @@ export function TopNav({
       <div className="max-w-6xl mx-auto px-6 h-16 flex items-center justify-between">
         <button onClick={() => onNavigate('home')} className="flex items-center gap-2.5">
           <LogoMark size={26} />
-          <span className="font-display font-extrabold text-sm tracking-tight">Trading Mirror</span>
+          <span className="font-display font-extrabold text-sm tracking-tight">Trade of Minds</span>
         </button>
 
         <nav className="flex items-center gap-1">

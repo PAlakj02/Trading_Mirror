@@ -1,4 +1,4 @@
-// Core domain types for The Trading Mirror simulation engine.
+// Core domain types for The Trade of Minds simulation engine.
 // Written fresh for this project -- not derived from any reference implementation.
 
 import type { GameEvent } from './events';

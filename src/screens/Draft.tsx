@@ -5,6 +5,19 @@ import type { Sector } from '../engine/types';
 
 const MISSION_BRIEF_POINTS = ['Calm', 'Hype', 'Crash', 'Recovery'];
 
+/** Some company brand colors (e.g. McDonald's yellow) are too light for white
+ *  ticker text to stay readable on a white card -- pick dark or light text
+ *  by the swatch's own relative luminance instead of assuming white always works. */
+function readableBadgeText(hex: string): string {
+  const n = hex.replace('#', '');
+  const r = parseInt(n.slice(0, 2), 16) / 255;
+  const g = parseInt(n.slice(2, 4), 16) / 255;
+  const b = parseInt(n.slice(4, 6), 16) / 255;
+  const lin = (v: number) => (v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4));
+  const luminance = 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b);
+  return luminance > 0.55 ? '#14161f' : '#ffffff';
+}
+
 export function Draft() {
   const { state, dispatch } = useGame();
   const sessionLength = state.sessionLength!;
@@ -45,8 +58,8 @@ export function Draft() {
                       }`}
                     >
                       <div
-                        className="w-8 h-8 rounded-lg flex items-center justify-center text-white text-xs font-bold mb-2"
-                        style={{ backgroundColor: c.color }}
+                        className="w-8 h-8 rounded-lg ring-1 ring-inset ring-black/10 flex items-center justify-center text-xs font-bold mb-2"
+                        style={{ backgroundColor: c.color, color: readableBadgeText(c.color) }}
                       >
                         {c.ticker.slice(0, 2)}
                       </div>
@@ -76,8 +89,8 @@ export function Draft() {
                 {pickedCompanies.map((c) => (
                   <div key={c.id} className="anim-fade-up flex items-center gap-2 bg-surface-2 rounded-lg px-3 py-2">
                     <div
-                      className="w-6 h-6 rounded-md flex items-center justify-center text-white text-[10px] font-bold flex-none"
-                      style={{ backgroundColor: c.color }}
+                      className="w-6 h-6 rounded-md ring-1 ring-inset ring-black/10 flex items-center justify-center text-[10px] font-bold flex-none"
+                      style={{ backgroundColor: c.color, color: readableBadgeText(c.color) }}
                     >
                       {c.ticker.slice(0, 2)}
                     </div>

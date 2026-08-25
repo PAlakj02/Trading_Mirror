@@ -172,14 +172,16 @@ function TargetAssetPanel({
           <button
             key={s.company.id}
             onClick={() => setSelectedId(s.company.id)}
-            className={`relative arcade-pill arcade-press ${
-              selectedId === s.company.id ? 'text-white' : 'text-arcade-ink hover:bg-arcade-gray'
+            className={`relative isolate arcade-pill arcade-press ${
+              selectedId === s.company.id
+                ? 'text-arcade-neon-text arcade-shadow-sm'
+                : 'bg-arcade-gray text-arcade-ink hover:bg-arcade-border'
             }`}
           >
             {selectedId === s.company.id && (
               <motion.span
                 layoutId="ticker-active-pill"
-                className="absolute inset-0 bg-primary rounded-full -z-10"
+                className="absolute inset-0 bg-arcade-neon rounded-full -z-10"
                 transition={{ duration: 0.2, ease: 'easeOut' }}
               />
             )}

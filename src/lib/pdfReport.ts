@@ -67,7 +67,7 @@ export function buildReportPdf(data: PdfReportData): jsPDF {
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(22);
   doc.setTextColor(91, 61, 240);
-  doc.text('The Trading Mirror', MARGIN, cursor.y);
+  doc.text('The Trade of Minds', MARGIN, cursor.y);
   cursor.y += 26;
   paragraph(doc, cursor, `Behavior report -- ${data.tradeCount} trades over ${data.days} days. This report is about how you played, not how much you made.`);
   divider(doc, cursor);
@@ -136,5 +136,5 @@ export function buildReportPdf(data: PdfReportData): jsPDF {
 
 export function downloadReportPdf(data: PdfReportData) {
   const doc = buildReportPdf(data);
-  doc.save('trading-mirror-report.pdf');
+  doc.save('trade-of-minds-report.pdf');
 }
