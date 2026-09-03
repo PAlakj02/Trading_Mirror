@@ -1,14 +1,13 @@
 import { motion } from 'framer-motion';
 import { useRef, useState } from 'react';
+import { LogoLockup } from './Logo';
 
-export type GameplayTab = 'terminal' | 'portfolio' | 'trade' | 'journal' | 'insights';
+export type GameplayTab = 'terminal' | 'portfolio' | 'trade';
 
 const NAV_ITEMS: { id: GameplayTab; label: string; icon: string }[] = [
   { id: 'terminal', label: 'Terminal', icon: '🖥️' },
   { id: 'portfolio', label: 'Portfolio', icon: '📊' },
   { id: 'trade', label: 'Trade', icon: '⚡' },
-  { id: 'journal', label: 'Journal', icon: '📓' },
-  { id: 'insights', label: 'Insights', icon: '🧠' },
 ];
 
 export function Sidebar({
@@ -20,7 +19,7 @@ export function Sidebar({
   onSelect: (tab: GameplayTab) => void;
   onEndSession: () => void;
 }) {
-  // "End Session" permanently deletes the saved round -- require a second
+  // "End Session" permanently deletes the saved round, require a second
   // click within a few seconds instead of firing on the first tap, so it
   // can't be mistaken for a "pause for now" action.
   const [confirming, setConfirming] = useState(false);
@@ -41,7 +40,7 @@ export function Sidebar({
     <aside className="flex w-[220px] flex-none flex-col justify-between border-r border-arcade-border bg-arcade-surface p-4">
       <div>
         <div className="mb-6 px-1">
-          <div className="font-display font-extrabold text-lg tracking-tight">🪞 Trade of Minds</div>
+          <LogoLockup height={18} className="mb-2" />
           <div className="text-[10px] text-arcade-muted font-semibold mt-0.5 uppercase tracking-wide">Session Active</div>
         </div>
 

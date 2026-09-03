@@ -3,7 +3,7 @@ import type { Regime, RegimeSegment, SessionLength } from './types';
 // Session lengths are player-facing time estimates; actual real-time duration
 // still depends on how fast the player clicks through turns, but the turn
 // count is scaled so a "quick" run isn't just a truncated "full" run cut off
-// mid-story -- every session sees a complete calm -> crash -> recovery arc.
+// mid-story, every session sees a complete calm -> crash -> recovery arc.
 export const SESSION_LENGTHS: SessionLength[] = [
   { id: 'quick', label: 'Quick Round', minutesHint: '~5 min', turns: 7, draftSize: 4, checkInEvery: 3 },
   { id: 'standard', label: 'Standard Session', minutesHint: '~10 min', turns: 15, draftSize: 5, checkInEvery: 4 },

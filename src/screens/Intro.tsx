@@ -4,12 +4,13 @@ import { DEFAULT_STARTING_CASH, MAX_STARTING_CASH, MIN_STARTING_CASH, STARTING_C
 import type { SessionLengthId } from '../engine/types';
 import { useGame } from '../state/GameContext';
 import { Button, Card, Stepper } from '../components/ui';
+import { LogoIcon } from '../components/Logo';
 
 const PACE_ICON: Record<SessionLengthId, string> = { quick: '⚡', standard: '🎯', full: '🏆' };
 
 const STEPS = [
   { icon: '🎯', title: 'Draft', text: 'Pick a few real, familiar companies to build your lineup.' },
-  { icon: '📈', title: 'Trade', text: 'Ride a full market cycle -- calm, hype, a crash, a recovery.' },
+  { icon: '📈', title: 'Trade', text: 'Ride a full market cycle: calm, hype, a crash, a recovery.' },
   { icon: '🪞', title: 'Reflect', text: 'Get a report on how you decided, not just what it paid off.' },
 ];
 
@@ -39,14 +40,14 @@ export function Intro() {
     <div className="max-w-3xl xl:max-w-4xl mx-auto py-16 px-6">
       {/* Hero */}
       <div className="text-center mb-8">
-        <div className="inline-flex items-center justify-center w-20 h-20 rounded-3xl bg-gradient-to-br from-primary to-accent text-4xl mb-5 shadow-sm">
-          🪞
+        <div className="inline-flex items-center justify-center w-20 h-20 rounded-xl bg-primary-dim mb-5">
+          <LogoIcon size={40} />
         </div>
-        <h1 className="font-display text-5xl font-extrabold tracking-tight mb-3">
-          The Trade of <span className="text-primary">Minds</span>
+        <h1 className="font-display text-5xl font-semibold tracking-tight mb-3">
+          Trade of <span className="text-primary italic">Mind</span>
         </h1>
         <p className="text-muted max-w-md mx-auto text-base leading-relaxed">
-          A short investing mission that reflects how you make decisions under pressure -- not just what happened to your money.
+          A short investing mission that reflects how you make decisions under pressure, not just what happened to your money.
         </p>
       </div>
 
@@ -54,10 +55,10 @@ export function Intro() {
         <Stepper steps={['Draft', 'Trade', 'Reflect']} activeIndex={0} />
       </div>
 
-      {/* How it works */}
+      {/* How it works, informational only, not clickable, so no hover affordance */}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 mb-10">
         {STEPS.map((step, i) => (
-          <Card key={step.title} className="text-center hover-lift">
+          <Card key={step.title} className="text-center">
             <div className="text-2xl mb-2">{step.icon}</div>
             <div className="text-[10px] font-semibold uppercase tracking-wide text-muted mb-1">Step {i + 1}</div>
             <div className="font-display font-bold text-sm mb-1">{step.title}</div>
@@ -118,8 +119,8 @@ export function Intro() {
               <button
                 key={sl.id}
                 onClick={() => setSessionId(sl.id)}
-                className={`text-left rounded-2xl p-5 border transition ${
-                  selected ? 'border-primary bg-primary-dim' : 'border-border bg-surface hover:border-primary'
+                className={`text-left rounded-lg p-5 border-2 transition ${
+                  selected ? 'border-primary bg-primary-dim' : 'border-border bg-surface hover:border-primary/50'
                 }`}
               >
                 <div className="text-2xl mb-2">{PACE_ICON[sl.id]}</div>
@@ -142,7 +143,7 @@ export function Intro() {
           variant="primary"
           disabled={!canBegin}
           onClick={begin}
-          className="text-lg px-12 py-4 rounded-2xl shadow-md hover:scale-[1.02] active:scale-[0.99] transition-transform"
+          className="text-lg px-12 py-4 rounded-lg shadow-sm hover:scale-[1.02] active:scale-[0.99] transition-transform"
         >
           Begin Round →
         </Button>

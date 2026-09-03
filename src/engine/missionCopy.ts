@@ -17,7 +17,7 @@ export const MISSION_COPY: Record<Regime, MissionCopy> = {
     brief: 'The market is steady. A good stretch to build a position deliberately, not react to anything.',
     narrative: [
       'The market is quiet. No headlines, no panic, no hype.',
-      'Nobody is watching this closely right now -- which is exactly why it\'s a good time to think.',
+      'Nobody is watching this closely right now, which is exactly why it\'s a good time to think.',
       'What do you do with a quiet moment?',
     ],
     watchFor: ['Are you trading with a plan, or just because you can?'],
@@ -55,7 +55,7 @@ export const MISSION_COPY: Record<Regime, MissionCopy> = {
     brief: 'Choppy, uncertain, fake rallies everywhere. Easy to get whipsawed into decisions you regret.',
     narrative: [
       'Nobody agrees on what happens next.',
-      'Every small bounce gets called "the bottom" -- until it isn\'t.',
+      'Every small bounce gets called "the bottom", until it isn\'t.',
       'It\'s exhausting to keep watching. What do you do?',
     ],
     watchFor: ['A bounce here isn\'t always the real recovery.'],
@@ -67,7 +67,7 @@ export const MISSION_COPY: Record<Regime, MissionCopy> = {
     brief: 'Things are stabilizing. Conviction from the crash either pays off now, or it doesn\'t.',
     narrative: [
       'Things are stabilizing, slowly, and nobody fully trusts it yet.',
-      'This is where conviction from the crash either pays off -- or gets tested one more time.',
+      'This is where conviction from the crash either pays off, or gets tested one more time.',
       'What do you do?',
     ],
     watchFor: ['Are you still holding what you believed in, or did you already bail?'],
@@ -76,10 +76,10 @@ export const MISSION_COPY: Record<Regime, MissionCopy> = {
   rally: {
     title: 'Mission: The Late Rally',
     emoji: '🏁',
-    brief: 'One last push. The final stretch always tempts a victory lap -- or a last-minute swing for the fences.',
+    brief: 'One last push. The final stretch always tempts a victory lap, or a last-minute swing for the fences.',
     narrative: [
       'One last push. The mood has flipped from fear to confidence.',
-      'It feels good again -- maybe too good.',
+      'It feels good again, maybe too good.',
       'This is the exact moment people either lock in a win, or get greedy and give it back.',
       'What do you do?',
     ],

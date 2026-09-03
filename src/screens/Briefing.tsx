@@ -3,9 +3,9 @@ import { Button, Card } from '../components/ui';
 import { ScrollReveal } from '../components/ScrollReveal';
 
 const MECHANIC_CALLOUT: Record<string, { icon: string; text: string }> = {
-  tradingHalt: { icon: '⛔', text: 'Circuit breakers may freeze trading mid-session -- you may have to just watch for a stretch.' },
+  tradingHalt: { icon: '⛔', text: 'Circuit breakers may freeze trading mid-session. You may have to just watch for a stretch.' },
   countdown: { icon: '⏱️', text: 'One moment in this season moves fast, with no warning. Stay ready.' },
-  hype: { icon: '📣', text: 'Expect escalating hype call-outs when the crowd gets loud -- it\'s designed to feel contagious.' },
+  hype: { icon: '📣', text: 'Expect escalating hype call-outs when the crowd gets loud. It\'s designed to feel contagious.' },
   newsStorm: { icon: '🔔', text: 'One stretch of this season bombards you with rapid-fire headlines. Notice how you handle the noise.' },
 };
 
@@ -20,7 +20,7 @@ export function Briefing() {
     <div className="max-w-2xl xl:max-w-3xl mx-auto py-16 px-6">
       <ScrollReveal>
         <div className="text-center mb-8">
-          <div className="inline-flex items-center justify-center w-20 h-20 rounded-3xl bg-primary-dim text-4xl mb-5">
+          <div className="inline-flex items-center justify-center w-20 h-20 rounded-xl bg-primary-dim text-4xl mb-5">
             {scenario.icon}
           </div>
           <div className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wide text-primary bg-primary-dim rounded-full px-3 py-1 mb-4">
@@ -57,7 +57,7 @@ export function Briefing() {
       <ScrollReveal delayMs={240} className="text-center">
         <Button
           variant="primary"
-          className="text-base px-10 py-4 rounded-2xl shadow-md hover:scale-[1.02] active:scale-[0.99] transition-transform"
+          className="text-base px-10 py-4 rounded-lg shadow-sm hover:scale-[1.02] active:scale-[0.99] transition-transform"
           onClick={() => dispatch({ type: 'BEGIN_GAMEPLAY' })}
         >
           Begin Trading →

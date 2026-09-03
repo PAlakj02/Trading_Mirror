@@ -24,7 +24,7 @@ export function CheckInModal() {
           🧠 Mission Check-in
         </div>
         <h3 className="font-display font-bold text-lg mb-1">Pause for ten seconds</h3>
-        <p className="text-xs text-muted mb-5">This won't be shown to you again until your report at the end -- just answer honestly.</p>
+        <p className="text-xs text-muted mb-5">This won't be shown to you again until your report at the end. Just answer honestly.</p>
 
         <div className="mb-5">
           <div className="text-sm mb-2">How confident do you feel about your picks right now?</div>

@@ -34,34 +34,31 @@ export function renderShareCard(data: ShareCardData): HTMLCanvasElement {
   const ctx = canvas.getContext('2d')!;
 
   // background
-  const grad = ctx.createLinearGradient(0, 0, width, height);
-  grad.addColorStop(0, '#f5f6fb');
-  grad.addColorStop(1, '#ebe6ff');
-  ctx.fillStyle = grad;
+  ctx.fillStyle = '#faf8f3';
   ctx.fillRect(0, 0, width, height);
 
   // header
-  ctx.fillStyle = '#14161f';
-  ctx.font = '700 40px "Plus Jakarta Sans", sans-serif';
-  ctx.fillText('🪞 The Trade of Minds', 60, 90);
-  ctx.font = '500 20px Inter, sans-serif';
-  ctx.fillStyle = '#6b7189';
+  ctx.fillStyle = '#1c1b18';
+  ctx.font = '600 40px "Playfair Display", serif';
+  ctx.fillText('Trade of Mind', 60, 90);
+  ctx.font = '500 20px "Josefin Sans", sans-serif';
+  ctx.fillStyle = '#6e6a5e';
   ctx.fillText(`Season report · ${data.tradeCount} trades over ${data.turns} days`, 60, 122);
 
   // badge card
   ctx.fillStyle = '#ffffff';
-  roundRect(ctx, 60, 160, width - 120, 150, 20);
+  roundRect(ctx, 60, 160, width - 120, 150, 14);
   ctx.fill();
   ctx.font = '64px sans-serif';
   ctx.fillText(data.badge.icon, 90, 250);
-  ctx.fillStyle = '#5b3df0';
-  ctx.font = '600 14px Inter, sans-serif';
+  ctx.fillStyle = '#2f5a82';
+  ctx.font = '600 14px "Josefin Sans", sans-serif';
   ctx.fillText('TRADING PERSONALITY', 180, 210);
-  ctx.fillStyle = '#14161f';
-  ctx.font = '700 30px "Plus Jakarta Sans", sans-serif';
+  ctx.fillStyle = '#1c1b18';
+  ctx.font = '600 30px "Playfair Display", serif';
   ctx.fillText(data.badge.name, 180, 245);
-  ctx.fillStyle = '#6b7189';
-  ctx.font = '400 17px Inter, sans-serif';
+  ctx.fillStyle = '#6e6a5e';
+  ctx.font = '400 17px "Josefin Sans", sans-serif';
   wrapText(ctx, data.badge.description, width - 300).slice(0, 2).forEach((line, i) => {
     ctx.fillText(line, 180, 272 + i * 22);
   });
@@ -69,13 +66,13 @@ export function renderShareCard(data: ShareCardData): HTMLCanvasElement {
   // strengths / growth columns
   const colY = 350;
   const colWidth = (width - 160) / 2;
-  drawColumn(ctx, 60, colY, colWidth, 'STRENGTHS', '#1fa971', data.strengths);
-  drawColumn(ctx, 60 + colWidth + 40, colY, colWidth, 'GROWTH AREAS', '#e5484d', data.growth);
+  drawColumn(ctx, 60, colY, colWidth, 'STRENGTHS', '#1e7a46', data.strengths);
+  drawColumn(ctx, 60 + colWidth + 40, colY, colWidth, 'GROWTH AREAS', '#b33a3a', data.growth);
 
   // footer
-  ctx.fillStyle = '#6b7189';
-  ctx.font = '400 15px Inter, sans-serif';
-  ctx.fillText('Behavior-based report -- not a score for how much money was made.', 60, height - 30);
+  ctx.fillStyle = '#6e6a5e';
+  ctx.font = '400 15px "Josefin Sans", sans-serif';
+  ctx.fillText('Behavior-based report, not a score for how much money was made.', 60, height - 30);
 
   return canvas;
 }
@@ -90,23 +87,23 @@ function drawColumn(
   items: { label: string; icon: string; value: number }[],
 ) {
   ctx.fillStyle = color;
-  ctx.font = '700 14px Inter, sans-serif';
+  ctx.font = '700 14px "Josefin Sans", sans-serif';
   ctx.fillText(title, x, y);
 
   items.forEach((item, i) => {
     const rowY = y + 40 + i * 90;
     ctx.fillStyle = '#ffffff';
-    roundRect(ctx, x, rowY, w, 72, 16);
+    roundRect(ctx, x, rowY, w, 72, 12);
     ctx.fill();
 
     ctx.font = '28px sans-serif';
-    ctx.fillStyle = '#14161f';
+    ctx.fillStyle = '#1c1b18';
     ctx.fillText(item.icon, x + 18, rowY + 46);
 
-    ctx.font = '600 18px "Plus Jakarta Sans", sans-serif';
+    ctx.font = '600 18px "Josefin Sans", sans-serif';
     ctx.fillText(item.label, x + 60, rowY + 32);
 
-    ctx.font = '700 22px "Plus Jakarta Sans", sans-serif';
+    ctx.font = '600 22px "Playfair Display", serif';
     ctx.fillStyle = color;
     ctx.textAlign = 'right';
     ctx.fillText(String(Math.round(item.value)), x + w - 18, rowY + 44);
@@ -131,7 +128,7 @@ export function downloadShareCard(data: ShareCardData) {
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = 'trade-of-minds-report.png';
+    a.download = 'trade-of-mind-report.png';
     document.body.appendChild(a);
     a.click();
     document.body.removeChild(a);

@@ -2,7 +2,7 @@ import { initializeApp } from 'firebase/app';
 import { getAuth } from 'firebase/auth';
 import { getFirestore } from 'firebase/firestore';
 
-// Public web config -- safe to ship in client code even via .env, since Vite
+// Public web config, safe to ship in client code even via .env, since Vite
 // inlines VITE_-prefixed vars into the bundle at build time. Real protection
 // comes from Firestore security rules (each user can only read/write their
 // own session doc), not from keeping these values secret.

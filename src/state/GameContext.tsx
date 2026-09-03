@@ -10,7 +10,7 @@ import { useAuth } from './AuthContext';
 
 export type Screen = 'intro' | 'draft' | 'briefing' | 'gameplay' | 'report';
 
-// One session doc per account -- testing-phase scope is one account, one
+// One session doc per account, testing-phase scope is one account, one
 // active game, one completed report at a time. A fresh save simply overwrites
 // the previous one.
 const sessionRef = (uid: string) => doc(db, 'sessions', uid);
@@ -24,7 +24,7 @@ async function loadSavedSession(uid: string): Promise<AppState | null> {
     return saved;
   } catch (err) {
     // eslint-disable-next-line no-console
-    console.error('Trade of Minds: failed to load saved session from Firestore.', err);
+    console.error('Trade of Mind: failed to load saved session from Firestore.', err);
     return null;
   }
 }
@@ -41,7 +41,7 @@ async function saveSession(uid: string, state: AppState) {
     // autosave is best-effort and will retry on the next change, but log loudly
     // since a silent failure here looks identical to "nothing to resume."
     // eslint-disable-next-line no-console
-    console.error('Trade of Minds: failed to save session to Firestore.', err);
+    console.error('Trade of Mind: failed to save session to Firestore.', err);
   }
 }
 
@@ -51,7 +51,7 @@ interface AppState {
   startingCash: number;
   draftPicks: string[];
   game: GameState | null;
-  /** App-level UI pause -- freezes day progression and trading, never touches GameState/engine. */
+  /** App-level UI pause, freezes day progression and trading, never touches GameState/engine. */
   paused: boolean;
 }
 
@@ -168,7 +168,7 @@ function reducer(state: AppState, action: Action): AppState {
 interface GameContextValue {
   state: AppState;
   dispatch: React.Dispatch<Action>;
-  /** A saved session found on load, awaiting the player's choice -- null once resumed or dismissed. */
+  /** A saved session found on load, awaiting the player's choice, null once resumed or dismissed. */
   pendingResume: AppState | null;
   resumeSession: () => void;
   dismissResume: () => void;

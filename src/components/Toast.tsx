@@ -4,7 +4,7 @@ export interface ToastItem {
   id: string;
   tone: 'good' | 'bad' | 'neutral';
   message: string;
-  /** Crash/halt/hype-class events -- shown a little longer than routine news. */
+  /** Crash/halt/hype-class events, shown a little longer than routine news. */
   important?: boolean;
   /** Short label communicating what kind of news this is (Market-Moving, Hype, Rumor, ...). */
   category?: string;

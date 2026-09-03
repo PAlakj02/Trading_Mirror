@@ -2,7 +2,7 @@ import type { Company } from './types';
 
 // A pool of real, teen-recognizable companies. Real name/ticker/sector; the
 // tier is a rough real-world volatility reputation used only to scale the
-// synthetic price engine -- no real price data is ever used or replayed.
+// synthetic price engine, no real price data is ever used or replayed.
 export const COMPANY_POOL: Company[] = [
   { id: 'aapl', name: 'Apple', ticker: 'AAPL', sector: 'Tech', tier: 2, color: '#333333' },
   { id: 'msft', name: 'Microsoft', ticker: 'MSFT', sector: 'Tech', tier: 2, color: '#0078D4' },

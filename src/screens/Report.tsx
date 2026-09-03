@@ -26,7 +26,7 @@ function Reveal({ index, children, className = '' }: { index: number; children: 
 function BiasCard({ biasKey, value }: { biasKey: BiasKey; value: number | null }) {
   const meta = BIAS_META[biasKey];
   return (
-    <Card className="hover-lift">
+    <Card>
       <div className="flex items-start justify-between gap-2">
         <div>
           <div className="text-xl mb-1">{meta.icon}</div>
@@ -100,7 +100,7 @@ export function Report({ onViewDetailed }: { onViewDetailed: () => void }) {
   return (
     <div className="max-w-4xl xl:max-w-5xl mx-auto py-10 px-6">
       <Reveal index={0}>
-        <h1 className="font-display text-2xl font-bold mb-1">Your Trade of Minds</h1>
+        <h1 className="font-display text-2xl font-semibold mb-1">Your Behavior Report</h1>
         <p className="text-muted mb-6">
           {summary.tradeCount} trades over {game.sessionLength.turns} days. This report is about how you played, not how much you made.
         </p>
@@ -109,7 +109,7 @@ export function Report({ onViewDetailed }: { onViewDetailed: () => void }) {
       <div className="grid sm:grid-cols-2 gap-4 mb-4">
         <Reveal index={1}>
           <Card className="flex items-center gap-4 h-full">
-            <div className="w-14 h-14 rounded-2xl bg-primary-dim flex items-center justify-center text-3xl flex-none">
+            <div className="w-14 h-14 rounded-lg bg-primary-dim flex items-center justify-center text-3xl flex-none">
               {badge.icon}
             </div>
             <div>
@@ -177,7 +177,7 @@ export function Report({ onViewDetailed }: { onViewDetailed: () => void }) {
           <div className="text-xs font-semibold uppercase tracking-wide text-muted mb-3">Everything else</div>
           <div className="grid sm:grid-cols-2 md:grid-cols-4 gap-3">
             {rest.map(([k, v], i) => (
-              <Reveal key={k} index={9 + i} className="bg-surface-2 rounded-xl p-3 hover-lift">
+              <Reveal key={k} index={9 + i} className="bg-surface-2 rounded-lg p-3">
                 <div className="text-lg">{BIAS_META[k].icon}</div>
                 <div className="text-xs font-semibold mt-1">{BIAS_META[k].label}</div>
                 <div className={`text-lg font-bold ${ScoreColor(v)}`}>{v === null ? '—' : Math.round(v)}</div>

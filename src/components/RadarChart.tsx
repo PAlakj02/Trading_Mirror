@@ -4,7 +4,7 @@ interface Axis {
   value: number; // 0-100
 }
 
-export function RadarChart({ axes, size = 280, color = '#5b3df0' }: { axes: Axis[]; size?: number; color?: string }) {
+export function RadarChart({ axes, size = 280, color = 'var(--color-primary)' }: { axes: Axis[]; size?: number; color?: string }) {
   const cx = size / 2;
   const cy = size / 2;
   const r = size / 2 - 34;
@@ -26,13 +26,13 @@ export function RadarChart({ axes, size = 280, color = '#5b3df0' }: { axes: Axis
           key={level}
           points={axes.map((_, i) => pointAt(i, level).join(',')).join(' ')}
           fill="none"
-          stroke="#e4e6f3"
+          stroke="var(--color-border)"
           strokeWidth={1}
         />
       ))}
       {axes.map((_, i) => {
         const [x, y] = pointAt(i, 1);
-        return <line key={i} x1={cx} y1={cy} x2={x} y2={y} stroke="#e4e6f3" strokeWidth={1} />;
+        return <line key={i} x1={cx} y1={cy} x2={x} y2={y} stroke="var(--color-border)" strokeWidth={1} />;
       })}
       <polygon points={dataPoints} fill={color} fillOpacity={0.18} stroke={color} strokeWidth={2} />
       {axes.map((ax, i) => {
@@ -45,7 +45,7 @@ export function RadarChart({ axes, size = 280, color = '#5b3df0' }: { axes: Axis
             textAnchor="middle"
             dominantBaseline="middle"
             fontSize={11}
-            fill="#6b7189"
+            fill="var(--color-muted)"
             fontWeight={600}
           >
             {ax.label}

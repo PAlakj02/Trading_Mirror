@@ -1,15 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { motion } from 'framer-motion';
 import { regimeForTurn } from '../engine/regimes';
 import { MISSION_COPY } from '../engine/missionCopy';
 import { isTradingHalted, portfolioValue } from '../engine/simulation';
 import { computeObjectives } from '../engine/objectives';
-import { computeBiasScores, BIAS_META, type BiasKey } from '../engine/scoring';
-import { biasInsightText } from '../engine/insightText';
 import { computeLiveAchievements } from '../engine/liveAchievements';
 import { pickBehavioralPrompt, type BehavioralPrompt } from '../engine/behavioralPrompts';
 import { useGame } from '../state/GameContext';
-import { ScoreBar, ScoreColor } from '../components/ui';
 import { IndexChart } from '../components/IndexChart';
 import { Sparkline } from '../components/Sparkline';
 import { ToastStack, type ToastItem } from '../components/Toast';
@@ -18,7 +14,7 @@ import { CountdownRing } from '../components/CountdownRing';
 import { QuantityStepper } from '../components/QuantityStepper';
 import { CheckInModal } from './CheckInModal';
 import { PauseOverlay } from './PauseOverlay';
-import type { CheckIn, GameState, Regime, Stock } from '../engine/types';
+import type { GameState, Regime, Stock } from '../engine/types';
 
 const HYPE_LINES = [
   "Someone just turned $500 into $5,000 overnight. Are you missing this?",
@@ -72,7 +68,7 @@ function StatBlock({ label, value, tone }: { label: string; value: string; tone?
   );
 }
 
-/** Compact sidebar widget -- objectives + live achievement merged into one
+/** Compact sidebar widget, objectives + live achievement merged into one
  *  small card so it reads as a secondary widget, not a panel competing with
  *  the chart for attention. */
 function ProgressWidget({
@@ -168,26 +164,23 @@ function TargetAssetPanel({
   return (
     <div className="arcade-panel arcade-shadow p-4 md:p-6">
       <div className="flex gap-1.5 flex-wrap mb-4">
-        {game.stocks.map((s) => (
-          <button
-            key={s.company.id}
-            onClick={() => setSelectedId(s.company.id)}
-            className={`relative isolate arcade-pill arcade-press ${
-              selectedId === s.company.id
-                ? 'text-arcade-neon-text arcade-shadow-sm'
-                : 'bg-arcade-gray text-arcade-ink hover:bg-arcade-border'
-            }`}
-          >
-            {selectedId === s.company.id && (
-              <motion.span
-                layoutId="ticker-active-pill"
-                className="absolute inset-0 bg-arcade-neon rounded-full -z-10"
-                transition={{ duration: 0.2, ease: 'easeOut' }}
-              />
-            )}
-            {s.company.ticker}
-          </button>
-        ))}
+        {game.stocks.map((s) => {
+          const isSelected = selectedId === s.company.id;
+          return (
+            <button
+              key={s.company.id}
+              onClick={() => setSelectedId(s.company.id)}
+              aria-pressed={isSelected}
+              className={`arcade-pill arcade-press border transition-colors ${
+                isSelected
+                  ? 'bg-primary border-primary text-white arcade-shadow-sm'
+                  : 'bg-surface border-arcade-border text-arcade-ink hover:border-primary'
+              }`}
+            >
+              {s.company.ticker}
+            </button>
+          );
+        })}
       </div>
 
       <div className="flex items-start justify-between flex-wrap gap-3 mb-1">
@@ -216,8 +209,9 @@ function TargetAssetPanel({
             <button
               key={tf}
               onClick={() => setTimeframe(tf)}
+              aria-pressed={timeframe === tf}
               className={`arcade-btn arcade-press px-3 py-1.5 text-xs ${
-                timeframe === tf ? 'bg-arcade-neon text-arcade-neon-text' : 'bg-white text-arcade-ink'
+                timeframe === tf ? 'bg-primary border-primary text-white' : 'bg-surface text-arcade-ink'
               }`}
             >
               {tf}
@@ -227,7 +221,7 @@ function TargetAssetPanel({
       </div>
 
       <div className="my-5">
-        <IndexChart values={values} color={chg >= 0 ? '#1fa971' : '#e5484d'} height={260} />
+        <IndexChart values={values} color={chg >= 0 ? 'var(--color-good)' : 'var(--color-bad)'} height={260} />
       </div>
 
       <div className="grid sm:grid-cols-2 gap-4">
@@ -363,7 +357,7 @@ function PortfolioPanel({ game }: { game: GameState }) {
                 <tr key={s.company.id} className="border-b border-arcade-border/20">
                   <td className="py-2 font-semibold">{s.company.name}</td>
                   <td className="py-2">
-                    <Sparkline values={s.priceHistory.slice(-10)} width={64} height={20} color={unrealPct != null && unrealPct < 0 ? '#e5484d' : '#1fa971'} />
+                    <Sparkline values={s.priceHistory.slice(-10)} width={64} height={20} color={unrealPct != null && unrealPct < 0 ? 'var(--color-bad)' : 'var(--color-good)'} />
                   </td>
                   <td className="py-2">{s.qty}</td>
                   <td className="py-2">{s.qty > 0 ? `$${s.avgCost.toFixed(2)}` : '—'}</td>
@@ -385,75 +379,7 @@ function PortfolioPanel({ game }: { game: GameState }) {
   );
 }
 
-function JournalPanel({ log, checkIns }: { log: LogEntry[]; checkIns: CheckIn[] }) {
-  const byTurn = new Map<number, LogEntry[]>();
-  log.forEach((entry) => {
-    const arr = byTurn.get(entry.turn) ?? [];
-    arr.push(entry);
-    byTurn.set(entry.turn, arr);
-  });
-  const turns = Array.from(byTurn.keys()).sort((a, b) => b - a);
-
-  return (
-    <div className="arcade-panel arcade-shadow p-5 max-h-[600px] overflow-y-auto">
-      {turns.length === 0 && (
-        <div className="text-sm text-arcade-muted">No activity yet -- your story will show up here as you play.</div>
-      )}
-      <div className="flex flex-col">
-        {turns.map((turn, i) => {
-          const checkIn = checkIns.find((c) => c.turn === turn);
-          return (
-            <div key={turn} className={`relative pl-5 pb-5 ${i < turns.length - 1 ? 'border-l-2 border-arcade-border/30' : ''}`}>
-              <div className="absolute -left-[7px] top-0 w-3 h-3 rounded-full bg-arcade-purple border-2 border-arcade-border" />
-              <div className="text-xs font-extrabold uppercase tracking-wide text-arcade-muted mb-1.5">Day {turn}</div>
-              <div className="flex flex-col gap-1.5">
-                {byTurn.get(turn)!.map((entry) => (
-                  <div key={entry.id} className="flex items-start gap-2 text-sm">
-                    <span className="text-base leading-none">{entry.icon}</span>
-                    <span className="whitespace-pre-line leading-snug">{entry.message}</span>
-                  </div>
-                ))}
-                {checkIn && (
-                  <div className="text-xs text-arcade-muted italic mt-0.5">
-                    🧠 Confidence: {checkIn.confidence}% &middot; Feeling: {checkIn.emotion}
-                  </div>
-                )}
-              </div>
-            </div>
-          );
-        })}
-      </div>
-    </div>
-  );
-}
-
-function InsightsPanel({ game }: { game: GameState }) {
-  const scores = useMemo(() => computeBiasScores(game), [game]);
-  const entries = Object.entries(scores) as [BiasKey, number | null][];
-  return (
-    <div className="arcade-panel arcade-shadow p-5">
-      <div className="text-xs font-extrabold uppercase tracking-wide text-arcade-muted mb-4">
-        Live behavior read -- updates as you play
-      </div>
-      <div className="grid sm:grid-cols-2 gap-5">
-        {entries.map(([k, v]) => (
-          <div key={k}>
-            <div className="flex items-center justify-between text-sm mb-1">
-              <span className="font-semibold">
-                {BIAS_META[k].icon} {BIAS_META[k].label}
-              </span>
-              <span className={`font-bold ${ScoreColor(v)}`}>{v == null ? '—' : `${Math.round(v)}%`}</span>
-            </div>
-            <ScoreBar value={v} />
-            <p className="text-xs text-arcade-muted mt-1.5 leading-relaxed">{biasInsightText(k, v)}</p>
-          </div>
-        ))}
-      </div>
-    </div>
-  );
-}
-
-/** Cash/Portfolio already live in the HUD strip -- this strip only adds what
+/** Cash/Portfolio already live in the HUD strip, this strip only adds what
  *  the HUD doesn't show: a quick trade + news feed. */
 function ActivityStrip({ game, log }: { game: GameState; log: LogEntry[] }) {
   const recentTrades = game.trades.slice(-5).reverse();
@@ -638,12 +564,12 @@ export function Gameplay() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [liveAchievements]);
 
-  // trading-halt start/stop notification -- purely informational, mirrors the persistent banner
+  // trading-halt start/stop notification, purely informational, mirrors the persistent banner
   useEffect(() => {
     if (!game) return;
     const nowHalted = isTradingHalted(game);
     if (nowHalted && !wasHalted.current) {
-      pushToast('bad', '⛔ Trading halted -- circuit breakers are in effect.', true, 'Market-Moving');
+      pushToast('bad', '⛔ Trading halted. Circuit breakers are in effect.', true, 'Market-Moving');
     } else if (!nowHalted && wasHalted.current) {
       pushToast('good', '✅ Trading has reopened.', true, 'Market-Moving');
     }
@@ -663,12 +589,12 @@ export function Gameplay() {
   const inNewsStormWindow = mechanic.type === 'newsStorm' && regime === mechanic.duringRegime;
 
   // Debugged root cause (previous pass): buy()/sell() in the engine correctly
-  // clamp an impossible request down to 0 and no-op -- but nothing told the
+  // clamp an impossible request down to 0 and no-op, but nothing told the
   // player WHY. Every trade goes through here first so a failure is always
   // explained instead of silently doing nothing.
   const attemptBuy = (stock: Stock, requestedQty: number) => {
     if (halted) {
-      pushToast('bad', 'Trading is halted right now -- circuit breakers are in effect.', true);
+      pushToast('bad', 'Trading is halted right now. Circuit breakers are in effect.', true);
       return;
     }
     if (game.cash < stock.price) {
@@ -685,7 +611,7 @@ export function Gameplay() {
 
   const attemptSell = (stock: Stock, requestedQty: number) => {
     if (halted) {
-      pushToast('bad', 'Trading is halted right now -- circuit breakers are in effect.', true);
+      pushToast('bad', 'Trading is halted right now. Circuit breakers are in effect.', true);
       return;
     }
     if (stock.qty <= 0) {
@@ -704,7 +630,7 @@ export function Gameplay() {
     if (activePrompt) {
       setLog((prev) => [
         ...prev,
-        { id: `prompt-${activePrompt.id}-${prev.length}`, turn: game.turn, icon: '💭', message: `"${label}" -- ${activePrompt.text}`, kind: 'regime' },
+        { id: `prompt-${activePrompt.id}-${prev.length}`, turn: game.turn, icon: '💭', message: `"${label}", ${activePrompt.text}`, kind: 'regime' },
       ]);
     }
     setActivePrompt(null);
@@ -728,7 +654,7 @@ export function Gameplay() {
       <Sidebar active={tab} onSelect={setTab} onEndSession={() => dispatch({ type: 'RESTART' })} />
 
       <div className="flex-1 flex flex-col min-w-0">
-        {/* HUD strip -- Day/progress, cash & portfolio at a glance, session controls */}
+        {/* HUD strip, Day/progress, cash & portfolio at a glance, session controls */}
         <div className="sticky top-0 z-20 bg-arcade-surface border-b border-arcade-border px-4 md:px-6 py-3">
           <div className="flex items-center justify-between gap-3 flex-wrap">
             <div className="flex items-center gap-4 md:gap-6 flex-wrap">
@@ -790,7 +716,7 @@ export function Gameplay() {
         </div>
 
         <div className="flex-1 overflow-y-auto p-6">
-          {/* situation card -- mission narrative, market state, halt banner, all in one place */}
+          {/* situation card, mission narrative, market state, halt banner, all in one place */}
           <div className="arcade-panel arcade-shadow-sm p-4 md:p-5 mb-4">
             <h1 className="font-display font-extrabold text-lg md:text-xl tracking-tight flex items-center gap-2">
               <span className="text-xl">{mission.emoji}</span> {mission.title}
@@ -857,8 +783,6 @@ export function Gameplay() {
                 </div>
               )}
               {tab === 'portfolio' && <PortfolioPanel game={game} />}
-              {tab === 'journal' && <JournalPanel log={log} checkIns={game.checkIns} />}
-              {tab === 'insights' && <InsightsPanel game={game} />}
 
               {tab === 'terminal' && <ActivityStrip game={game} log={log} />}
             </div>

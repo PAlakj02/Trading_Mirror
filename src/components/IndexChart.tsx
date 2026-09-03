@@ -2,7 +2,7 @@ export function IndexChart({
   values,
   width = 640,
   height = 140,
-  color = '#5b3df0',
+  color = 'var(--color-primary)',
 }: {
   values: number[];
   width?: number;

@@ -1,6 +1,6 @@
 import { motion } from 'framer-motion';
 import type { User } from 'firebase/auth';
-import { LogoMark } from './Logo';
+import { LogoLockup } from './Logo';
 
 export type Section = 'home' | 'play' | 'learn';
 
@@ -23,9 +23,8 @@ export function TopNav({
   return (
     <header className="sticky top-0 z-30 bg-surface/90 backdrop-blur-sm border-b border-border">
       <div className="max-w-6xl mx-auto px-6 h-16 flex items-center justify-between">
-        <button onClick={() => onNavigate('home')} className="flex items-center gap-2.5">
-          <LogoMark size={26} />
-          <span className="font-display font-extrabold text-sm tracking-tight">Trade of Minds</span>
+        <button onClick={() => onNavigate('home')} aria-label="Trade of Mind, go to home">
+          <LogoLockup height={20} />
         </button>
 
         <nav className="flex items-center gap-1">

@@ -5,7 +5,7 @@ import type { GameState } from './types';
 // scoring.ts's pickArchetypeBadge (which stays the serious, unchanged
 // end-of-game archetype shown in Report.tsx). Every check here reads only
 // fields the engine already exposes on GameState (trades, priceHistory,
-// sentimentAtTrade, closedPositions) -- no engine file was changed to
+// sentimentAtTrade, closedPositions), no engine file was changed to
 // support this.
 
 export interface LiveAchievement {
@@ -19,7 +19,7 @@ const FALLBACK: LiveAchievement = {
   icon: '🎮',
   id: 'rookie',
   name: 'Still Warming Up',
-  description: 'Keep playing -- your live achievement will appear once a clear pattern shows up.',
+  description: 'Keep playing. Your live achievement will appear once a clear pattern shows up.',
 };
 
 export function computeLiveAchievements(state: GameState): LiveAchievement[] {
@@ -66,7 +66,7 @@ export function computeLiveAchievements(state: GameState): LiveAchievement[] {
   return found.length > 0 ? found : [FALLBACK];
 }
 
-/** Picks one achievement to spotlight -- the most recently-qualified-feeling one, biased toward variety over the session. */
+/** Picks one achievement to spotlight, the most recently-qualified-feeling one, biased toward variety over the session. */
 export function pickSpotlightAchievement(state: GameState): LiveAchievement {
   const all = computeLiveAchievements(state);
   return all[all.length - 1];

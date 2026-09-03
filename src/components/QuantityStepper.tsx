@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { motion } from 'framer-motion';
 
-/** Free-form share-quantity picker shared by every Buy/Sell surface -- replaces
+/** Free-form share-quantity picker shared by every Buy/Sell surface, replaces
  *  the old fixed 10%/25%/50% buttons so the player always chooses an exact
  *  number of shares, clamped to what they can actually afford/hold. Styled as
  *  a tactile game control (rounded, filled, springy press) rather than plain

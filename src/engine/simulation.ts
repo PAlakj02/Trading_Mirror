@@ -137,7 +137,7 @@ function regimeIndex(regime: Regime): number {
   return REGIME_ORDER.indexOf(regime);
 }
 
-/** True while a scenario's circuit-breaker trading halt is in effect -- the player can only watch. */
+/** True while a scenario's circuit-breaker trading halt is in effect, the player can only watch. */
 export function isTradingHalted(state: GameState): boolean {
   const { mechanic } = state.scenario;
   if (mechanic.type !== 'tradingHalt') return false;
@@ -235,7 +235,7 @@ export function buy(state: GameState, stockId: string, requestedQty: number): Ga
   const s = state.stocks[idx];
 
   // Clamp to what's actually affordable rather than silently rejecting the
-  // whole trade -- "buy 50" with only enough cash for 30 should buy 30.
+  // whole trade, "buy 50" with only enough cash for 30 should buy 30.
   const affordableQty = Math.floor(state.cash / s.price);
   const qty = Math.max(0, Math.min(Math.floor(requestedQty), affordableQty));
   if (qty <= 0) return state;
@@ -280,7 +280,7 @@ export function sell(state: GameState, stockId: string, requestedQty: number): G
   const s = state.stocks[idx];
 
   // Clamp to what's actually held rather than silently rejecting the whole
-  // trade -- "sell 20" when you only hold 5 should sell those 5, not nothing.
+  // trade, "sell 20" when you only hold 5 should sell those 5, not nothing.
   const qty = Math.max(0, Math.min(Math.floor(requestedQty), s.qty));
   if (qty <= 0) return state;
 

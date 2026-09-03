@@ -7,7 +7,7 @@ import { clamp } from './simulation';
 //
 // Ground rule for this whole module: every score here is derived from HOW
 // and WHEN the player acted (timing, frequency, sizing, holding length)
-// relative to their own baseline or the market regime -- never from whether
+// relative to their own baseline or the market regime, never from whether
 // a trade ultimately made or lost money. Portfolio return / alpha is
 // computed separately (see computeSeasonSummary) purely as an informational
 // stat and must never feed into these scores or into the archetype badge.
@@ -231,17 +231,17 @@ const BADGE_BY_WEAKEST: Record<BiasKey, ArchetypeBadge> = {
 export function pickArchetypeBadge(scores: BiasScores): ArchetypeBadge {
   const withData = (Object.entries(scores) as [BiasKey, number | null][]).filter(([, v]) => v !== null) as [BiasKey, number][];
   if (withData.length === 0) {
-    return { icon: '🎮', name: 'The Rookie', description: 'Not enough trades this round for a full read -- try another round!' };
+    return { icon: '🎮', name: 'The Rookie', description: 'Not enough trades this round for a full read. Try another round!' };
   }
   withData.sort((a, b) => a[1] - b[1]);
   const [weakestKey, weakestVal] = withData[0];
   if (weakestVal >= 65) {
-    return { icon: '🧭', name: 'The Steady Hand', description: 'No strong blind spots showed up this round -- balanced, deliberate decisions throughout.' };
+    return { icon: '🧭', name: 'The Steady Hand', description: 'No strong blind spots showed up this round, balanced, deliberate decisions throughout.' };
   }
   return BADGE_BY_WEAKEST[weakestKey];
 }
 
-// Purely informational -- must never be read by any function above.
+// Purely informational, must never be read by any function above.
 export interface SeasonSummary {
   finalValue: number;
   portfolioReturn: number;

@@ -2,7 +2,7 @@ import type { ReactNode } from 'react';
 import { motion, useReducedMotion } from 'framer-motion';
 
 /** Fades/slides a section in the first time it scrolls into view.
- *  Same external API as before (children/className/delayMs) -- only the
+ *  Same external API as before (children/className/delayMs), only the
  *  animation engine underneath changed, from a CSS transition to Framer Motion. */
 export function ScrollReveal({
   children,

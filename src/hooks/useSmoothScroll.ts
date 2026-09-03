@@ -2,7 +2,7 @@ import { useEffect } from 'react';
 import Lenis from 'lenis';
 
 /** Eases the whole document's scroll instead of the default jumpy browser
- *  scroll -- purely a scroll-physics upgrade, no layout or DOM changes. */
+ *  scroll, purely a scroll-physics upgrade, no layout or DOM changes. */
 export function useSmoothScroll() {
   useEffect(() => {
     if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;

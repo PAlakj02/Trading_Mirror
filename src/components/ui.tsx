@@ -2,7 +2,7 @@ import type { ButtonHTMLAttributes, ReactNode } from 'react';
 
 export function Card({ children, className = '' }: { children: ReactNode; className?: string }) {
   return (
-    <div className={`bg-surface border border-border rounded-2xl shadow-sm p-5 ${className}`}>
+    <div className={`bg-surface border border-border rounded-xl p-5 ${className}`}>
       {children}
     </div>
   );
@@ -17,11 +17,11 @@ export function SectionLabel({ children }: { children: ReactNode }) {
 type ButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & { variant?: 'primary' | 'ghost' | 'danger' | 'accent' };
 
 export function Button({ variant = 'primary', className = '', ...rest }: ButtonProps) {
-  const base = 'rounded-xl px-5 py-2.5 text-sm font-semibold transition disabled:opacity-40 disabled:cursor-not-allowed';
+  const base = 'rounded-lg px-5 py-2.5 text-sm font-semibold tracking-wide transition disabled:opacity-40 disabled:cursor-not-allowed';
   const variants: Record<string, string> = {
     primary: 'bg-primary text-white hover:opacity-90',
     accent: 'bg-accent text-white hover:opacity-90',
-    ghost: 'bg-surface-2 text-ink border border-border hover:bg-primary-dim',
+    ghost: 'bg-transparent text-ink border border-border hover:border-primary hover:text-primary',
     danger: 'bg-bad text-white hover:opacity-90',
   };
   return <button className={`${base} ${variants[variant]} ${className}`} {...rest} />;

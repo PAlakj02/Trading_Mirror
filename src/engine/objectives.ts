@@ -1,9 +1,9 @@
 import type { GameState } from './types';
 
-// Pure, read-only derived state -- does not mutate or extend GameState, and
+// Pure, read-only derived state, does not mutate or extend GameState, and
 // is never consumed by scoring.ts. Purely a UI-facing "mission objectives"
 // checklist computed live from data the engine already tracks. Wording is
-// deliberately educational -- each objective is meant to teach a real
+// deliberately educational, each objective is meant to teach a real
 // investing behavior, not just gamify a checklist.
 
 export interface Objective {

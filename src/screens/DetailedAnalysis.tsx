@@ -48,18 +48,18 @@ function SectionHeading({ step, title, icon }: { step: string; title: string; ic
   );
 }
 
-// Purely a display-layer synthesis over already-computed scores -- rule-based
+// Purely a display-layer synthesis over already-computed scores, rule-based
 // templating, no new scoring math, nothing AI-generated.
 function buildInvestorProfileSummary(scores: BiasScores, badge: ArchetypeBadge, tradeCount: number): string {
   const entries = (Object.entries(scores) as [BiasKey, number | null][]).filter(([, v]) => v !== null) as [BiasKey, number][];
   if (entries.length === 0) {
-    return "Not enough trades happened this season to build a full profile -- play another round to see your patterns emerge.";
+    return "Not enough trades happened this season to build a full profile. Play another round to see your patterns emerge.";
   }
   const sorted = entries.slice().sort((a, b) => a[1] - b[1]);
   const [weakestKey, weakestVal] = sorted[0];
   const [strongestKey, strongestVal] = sorted[sorted.length - 1];
 
-  const strongestLine = `Your steadiest trait this season was ${BIAS_META[strongestKey].label.toLowerCase()} (${Math.round(strongestVal)}/100) -- ${ScoreBand(strongestVal)?.toLowerCase()} and consistent.`;
+  const strongestLine = `Your steadiest trait this season was ${BIAS_META[strongestKey].label.toLowerCase()} (${Math.round(strongestVal)}/100), ${ScoreBand(strongestVal)?.toLowerCase()} and consistent.`;
   const weakestLine =
     weakestKey === strongestKey
       ? ''
@@ -121,7 +121,7 @@ export function DetailedAnalysis({ onBack }: { onBack: () => void }) {
           ← Back to summary
         </button>
         <h1 className="font-display text-2xl font-bold mb-1">Detailed Analysis</h1>
-        <p className="text-muted text-sm">Every section below is rule-based and computed only from your trade log -- nothing here is AI-generated.</p>
+        <p className="text-muted text-sm">Every section below is rule-based and computed only from your trade log. Nothing here is AI-generated.</p>
       </Reveal>
 
       {/* Scenario Summary */}

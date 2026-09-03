@@ -73,7 +73,7 @@ export function authErrorMessage(err: unknown): string {
     case 'auth/invalid-credential':
       return 'Email or password is incorrect.';
     case 'auth/too-many-requests':
-      return 'Too many attempts -- please wait a bit and try again.';
+      return 'Too many attempts. Please wait a bit and try again.';
     default:
       return 'Something went wrong. Please try again.';
   }

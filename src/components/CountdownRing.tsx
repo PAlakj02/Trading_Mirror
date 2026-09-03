@@ -1,7 +1,7 @@
 import { useEffect } from 'react';
 
 /** A short, urgent countdown ring shown once when a scenario's "fast, no-warning"
- *  moment hits. Purely a visual pressure cue -- it never blocks input or extends
+ *  moment hits. Purely a visual pressure cue, it never blocks input or extends
  *  the countdown; it just auto-dismisses via CSS animation + a matching timeout. */
 export function CountdownRing({ seconds, onDone }: { seconds: number; onDone: () => void }) {
   useEffect(() => {
@@ -21,7 +21,7 @@ export function CountdownRing({ seconds, onDone }: { seconds: number; onDone: ()
               cy="50"
               r="44"
               fill="none"
-              stroke="#e5484d"
+              stroke="var(--color-bad)"
               strokeWidth="8"
               strokeLinecap="round"
               strokeDasharray={2 * Math.PI * 44}
@@ -31,7 +31,7 @@ export function CountdownRing({ seconds, onDone }: { seconds: number; onDone: ()
           </svg>
           <div className="absolute inset-0 flex items-center justify-center text-3xl">⚡</div>
         </div>
-        <div className="text-white font-display font-extrabold text-sm uppercase tracking-wide">Moving fast -- decide now</div>
+        <div className="text-white font-display font-extrabold text-sm uppercase tracking-wide">Moving fast, decide now</div>
       </div>
     </div>
   );

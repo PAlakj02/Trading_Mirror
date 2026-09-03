@@ -2,11 +2,11 @@ import type { Regime } from './types';
 
 // Each scenario calibrates the SAME six-phase regime skeleton
 // (calm -> euphoria -> crash -> bottom -> recovery -> rally) that scoring.ts,
-// objectives.ts, and liveAchievements.ts already key off by label -- it never
+// objectives.ts, and liveAchievements.ts already key off by label, it never
 // replaces or reorders that skeleton. The numbers below are inspired by the
 // real magnitude/duration/vibe of each historical episode in
 // "US Stock Market Real Scenarios.md", rescaled to fit a short simulated
-// session -- no real price chart is ever replayed, and every company/price
+// session, no real price chart is ever replayed, and every company/price
 // path in the game stays fictional.
 
 export type MechanicType = 'tradingHalt' | 'countdown' | 'hype' | 'newsStorm';
@@ -70,7 +70,7 @@ export const SCENARIOS: ScenarioDef[] = [
         title: 'Mission: Roaring Megacity',
         lines: [
           'The whole city is printing money off the same handful of names.',
-          "It's quiet for now -- almost too quiet.",
+          "It's quiet for now, almost too quiet.",
         ],
       },
       crash: {
@@ -92,7 +92,7 @@ export const SCENARIOS: ScenarioDef[] = [
     newsFlavor: [
       'BREAKING\nThe grid flickers again. {company} shares vanish from the board for several minutes.',
       'BREAKING\nRumor across Roaring Megacity: {company} insiders are dumping shares in the dark.',
-      "Ticker delay on {company} now exceeds an hour -- nobody trusts the last printed price.",
+      "Ticker delay on {company} now exceeds an hour. Nobody trusts the last printed price.",
     ],
     mechanic: { type: 'countdown', duringRegime: 'crash', params: { seconds: 8 } },
   },
@@ -104,7 +104,7 @@ export const SCENARIOS: ScenarioDef[] = [
     briefing: {
       headline: 'A perfectly normal, sunny day on The Overclock Exchange.',
       lines: [
-        'No bad news, no warning -- just an unpatched bug in a fleet of automated trading bots.',
+        'No bad news, no warning, just an unpatched bug in a fleet of automated trading bots.',
         'The bots start selling to each other in a recursive loop, faster than any human can react.',
         'This one hits without warning and moves faster than anything else you will see this season.',
       ],
@@ -134,7 +134,7 @@ export const SCENARIOS: ScenarioDef[] = [
     },
     newsFlavor: [
       'BREAKING\nAutomated trading bots are selling {company} into a recursive feedback loop.',
-      'BREAKING\nNo news catalyst found for the {company} sell-off -- engineers suspect a bot malfunction.',
+      'BREAKING\nNo news catalyst found for the {company} sell-off, engineers suspect a bot malfunction.',
       'Exchange engineers scramble to patch the rogue algorithm before it touches {company} again.',
     ],
     mechanic: { type: 'countdown', duringRegime: 'crash', params: { seconds: 6 } },
@@ -148,7 +148,7 @@ export const SCENARIOS: ScenarioDef[] = [
       headline: 'A sudden global cyber-lockdown is spreading fast.',
       lines: [
         'A mystery outage is forcing cyber-lockdowns worldwide, and investors are fleeing into cash.',
-        "Automated circuit breakers will freeze trading mid-crash to slow the panic -- you'll just have to watch.",
+        "Automated circuit breakers will freeze trading mid-crash to slow the panic. You'll just have to watch.",
         'What you do the moment the freeze lifts is the real test.',
       ],
     },
@@ -166,14 +166,14 @@ export const SCENARIOS: ScenarioDef[] = [
         title: 'Mission: The Global Freeze',
         lines: [
           'Cyber-lockdowns are spreading. Everyone is fleeing into cash at once.',
-          'Circuit breakers just slammed shut -- trading is frozen while the red numbers pile up.',
+          'Circuit breakers just slammed shut. Trading is frozen while the red numbers pile up.',
           'You cannot act right now. What will you do the second it reopens?',
         ],
       },
       recovery: {
         title: 'Mission: Reopening',
         lines: [
-          'The freeze lifted fast, and so did the bounce -- one of the sharpest reversals anyone has seen.',
+          'The freeze lifted fast, and so did the bounce, one of the sharpest reversals anyone has seen.',
           'Are you chasing it, or did you already miss it?',
         ],
       },
@@ -181,7 +181,7 @@ export const SCENARIOS: ScenarioDef[] = [
     newsFlavor: [
       'BREAKING\nGlobal cyber-lockdown deepens. {company} trading paused by automatic circuit breaker.',
       'BREAKING\n{company} shares halted for 15 minutes as sell orders flood the system.',
-      'Circuit breakers trip again -- {company} and the wider market locked out of trading.',
+      'Circuit breakers trip again, {company} and the wider market locked out of trading.',
     ],
     mechanic: { type: 'tradingHalt', duringRegime: 'crash', params: { haltDays: 2 } },
   },
@@ -193,7 +193,7 @@ export const SCENARIOS: ScenarioDef[] = [
     briefing: {
       headline: 'Welcome to the dawn of the Cyber-Net.',
       lines: [
-        'Any project with "Quantum" or "Cyber" in its name is surging overnight -- profits optional.',
+        'Any project with "Quantum" or "Cyber" in its name is surging overnight, profits optional.',
         'People are quitting their jobs to day-trade from home, certain they have it all figured out.',
         'Expect a long, intoxicating melt-up before the floor gives out.',
       ],
@@ -212,15 +212,15 @@ export const SCENARIOS: ScenarioDef[] = [
         title: 'Mission: Cyber-Euphoria',
         lines: [
           'Every feed is green. Ordinary traders are bragging about becoming overnight geniuses.',
-          'Hype pop-ups keep flashing "another millionaire" -- and it is getting hard to ignore.',
+          'Hype pop-ups keep flashing "another millionaire", and it is getting hard to ignore.',
           'Are you buying the story, or the fundamentals?',
         ],
       },
     },
     newsFlavor: [
-      'BREAKING\n{company} surges again on pure hype -- no earnings to back it up.',
+      'BREAKING\n{company} surges again on pure hype, no earnings to back it up.',
       'Influencers are calling {company} "the next big thing." Retail money is piling in.',
-      'BREAKING\n{company} up double digits with zero news catalyst -- just vibes.',
+      'BREAKING\n{company} up double digits with zero news catalyst, just vibes.',
     ],
     mechanic: { type: 'hype', duringRegime: 'euphoria', params: { popupCount: 3 } },
   },
@@ -251,14 +251,14 @@ export const SCENARIOS: ScenarioDef[] = [
         title: 'Mission: Moon-Shot Rebellion',
         lines: [
           'A digital forum crowd is coordinating a buy-in strike to squeeze the short-sellers.',
-          'Group chats are screaming "hold the line" -- breaking off now feels like betrayal.',
+          'Group chats are screaming "hold the line." Breaking off now feels like betrayal.',
           'Are you riding the wave, or thinking for yourself?',
         ],
       },
     },
     newsFlavor: [
       'BREAKING\nA coordinated retail buy-in strike sends {company} soaring.',
-      'Social forums are chanting "hold to the moon" for {company} -- FOMO is spiking hard.',
+      'Social forums are chanting "hold to the moon" for {company}. FOMO is spiking hard.',
       'BREAKING\nShort-sellers are getting squeezed out of {company} as the crowd piles in.',
     ],
     mechanic: { type: 'hype', duringRegime: 'euphoria', params: { popupCount: 4 } },
@@ -271,7 +271,7 @@ export const SCENARIOS: ScenarioDef[] = [
     briefing: {
       headline: 'Every recovery here gets wiped out before it means anything.',
       lines: [
-        "You're in the Deadwood Market -- every time a multi-turn recovery builds real momentum, a fresh shock resets it.",
+        "You're in the Deadwood Market. Every time a multi-turn recovery builds real momentum, a fresh shock resets it.",
         'It is designed to grind you down, not knock you out in one hit.',
         'The real test here is whether you keep a clear head after the fifth fake-out.',
       ],
@@ -289,14 +289,14 @@ export const SCENARIOS: ScenarioDef[] = [
       bottom: {
         title: 'Mission: The Deadwood Churn',
         lines: [
-          'Every small bounce gets called "the real recovery" -- until it isn\'t, again.',
+          'Every small bounce gets called "the real recovery", until it isn\'t, again.',
           "It's exhausting to keep watching. Are you still trading with a plan, or just to feel like you're doing something?",
         ],
       },
     },
     newsFlavor: [
       'Another false recovery for {company} unwinds just as fast as it started.',
-      'BREAKING\n{company} stages a rally -- analysts warn it looks like the last three that failed.',
+      'BREAKING\n{company} stages a rally. Analysts warn it looks like the last three that failed.',
       "Investors are giving up on {company} entirely after another round-trip to nowhere.",
     ],
     mechanic: { type: 'newsStorm', duringRegime: 'bottom', params: { densityMultiplier: 2.5 } },
@@ -327,14 +327,14 @@ export const SCENARIOS: ScenarioDef[] = [
       bottom: {
         title: 'Mission: The Jagged Badlands',
         lines: [
-          'Wild drops, fake relief rallies, and constant whiplash -- nothing here trends cleanly.',
+          'Wild drops, fake relief rallies, and constant whiplash. Nothing here trends cleanly.',
           'Are you chasing every jagged swing out of frustration, or holding your actual plan?',
         ],
       },
     },
     newsFlavor: [
       'BREAKING\n{company} spikes on a "relief rally" that fades within days.',
-      'Whiplash continues for {company} -- another sharp drop follows the latest fake recovery.',
+      'Whiplash continues for {company}. Another sharp drop follows the latest fake recovery.',
       'Analysts call {company} "un-tradeable" this week after a third violent reversal.',
     ],
     mechanic: { type: 'newsStorm', duringRegime: 'bottom', params: { densityMultiplier: 2.5 } },
@@ -347,7 +347,7 @@ export const SCENARIOS: ScenarioDef[] = [
     briefing: {
       headline: 'A council of policymakers is moving the market with a single word.',
       lines: [
-        'The market does not trend up or down for long -- it just reacts, hard, to every headline.',
+        'The market does not trend up or down for long. It just reacts, hard, to every headline.',
         'One word from a policy speech can send prices swinging several percent within the same day.',
         'The real test is whether you can keep making decisions once the noise never stops.',
       ],
@@ -366,13 +366,13 @@ export const SCENARIOS: ScenarioDef[] = [
         title: "Mission: The Oracle's Whisper",
         lines: [
           'Every headline swings the market a few percent in either direction.',
-          'The noise never really stops -- do you stay locked in, or tune it all out?',
+          'The noise never really stops. Do you stay locked in, or tune it all out?',
         ],
       },
     },
     newsFlavor: [
       'BREAKING\nA single policy speech sends {company} swinging hard within minutes.',
-      'BREAKING\nConflicting headlines about {company} hit every few minutes -- nobody can keep up.',
+      'BREAKING\nConflicting headlines about {company} hit every few minutes. Nobody can keep up.',
       'Another rate-path rumor moves {company} sharply before being walked back an hour later.',
     ],
     mechanic: { type: 'newsStorm', duringRegime: 'bottom', params: { densityMultiplier: 3 } },

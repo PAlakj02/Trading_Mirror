@@ -34,12 +34,12 @@ function heading(doc: jsPDF, cursor: { y: number }, text: string, size = 16) {
   ensureSpace(doc, cursor, size + 10);
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(size);
-  doc.setTextColor(20, 22, 31);
+  doc.setTextColor(28, 27, 24);
   doc.text(text, MARGIN, cursor.y);
   cursor.y += size * 1.1;
 }
 
-function paragraph(doc: jsPDF, cursor: { y: number }, text: string, size = 10, color: [number, number, number] = [70, 74, 92]) {
+function paragraph(doc: jsPDF, cursor: { y: number }, text: string, size = 10, color: [number, number, number] = [110, 106, 94]) {
   doc.setFont('helvetica', 'normal');
   doc.setFontSize(size);
   doc.setTextColor(...color);
@@ -54,7 +54,7 @@ function paragraph(doc: jsPDF, cursor: { y: number }, text: string, size = 10, c
 function divider(doc: jsPDF, cursor: { y: number }) {
   ensureSpace(doc, cursor, 14);
   cursor.y += 4;
-  doc.setDrawColor(228, 230, 243);
+  doc.setDrawColor(227, 223, 210);
   doc.line(MARGIN, cursor.y, PAGE_WIDTH - MARGIN, cursor.y);
   cursor.y += 14;
 }
@@ -66,10 +66,10 @@ export function buildReportPdf(data: PdfReportData): jsPDF {
   // Title
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(22);
-  doc.setTextColor(91, 61, 240);
-  doc.text('The Trade of Minds', MARGIN, cursor.y);
+  doc.setTextColor(47, 90, 130);
+  doc.text('Trade of Mind', MARGIN, cursor.y);
   cursor.y += 26;
-  paragraph(doc, cursor, `Behavior report -- ${data.tradeCount} trades over ${data.days} days. This report is about how you played, not how much you made.`);
+  paragraph(doc, cursor, `Behavior report, ${data.tradeCount} trades over ${data.days} days. This report is about how you played, not how much you made.`);
   divider(doc, cursor);
 
   // Trading personality
@@ -92,9 +92,9 @@ export function buildReportPdf(data: PdfReportData): jsPDF {
     ensureSpace(doc, cursor, 34);
     doc.setFont('helvetica', 'bold');
     doc.setFontSize(11);
-    doc.setTextColor(20, 22, 31);
+    doc.setTextColor(28, 27, 24);
     const scoreLabel = s.value == null ? 'Not enough data' : `${Math.round(s.value)}/100`;
-    doc.text(`${s.label} -- ${scoreLabel}`, MARGIN, cursor.y);
+    doc.text(`${s.label}: ${scoreLabel}`, MARGIN, cursor.y);
     cursor.y += 14;
     paragraph(doc, cursor, biasInsightText(s.key, s.value), 9.5);
     cursor.y += 4;
@@ -110,9 +110,9 @@ export function buildReportPdf(data: PdfReportData): jsPDF {
       ensureSpace(doc, cursor, 14);
       doc.setFont('helvetica', 'normal');
       doc.setFontSize(9.5);
-      doc.setTextColor(70, 74, 92);
+      doc.setTextColor(110, 106, 94);
       const verb = t.side === 'buy' ? 'Bought' : 'Sold';
-      doc.text(`Day ${t.day} -- ${verb} ${t.qty} sh of ${t.ticker} @ $${t.price.toFixed(2)}`, MARGIN, cursor.y);
+      doc.text(`Day ${t.day}, ${verb} ${t.qty} sh of ${t.ticker} @ $${t.price.toFixed(2)}`, MARGIN, cursor.y);
       cursor.y += 13;
     });
   }
@@ -124,7 +124,7 @@ export function buildReportPdf(data: PdfReportData): jsPDF {
     ensureSpace(doc, cursor, 30);
     doc.setFont('helvetica', 'bold');
     doc.setFontSize(10.5);
-    doc.setTextColor(20, 22, 31);
+    doc.setTextColor(28, 27, 24);
     doc.text(topic.name, MARGIN, cursor.y);
     cursor.y += 13;
     paragraph(doc, cursor, topic.explanation, 9);
@@ -136,5 +136,5 @@ export function buildReportPdf(data: PdfReportData): jsPDF {
 
 export function downloadReportPdf(data: PdfReportData) {
   const doc = buildReportPdf(data);
-  doc.save('trade-of-minds-report.pdf');
+  doc.save('trade-of-mind-report.pdf');
 }

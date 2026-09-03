@@ -1,6 +1,6 @@
 import type { Regime } from './types';
 
-// Pure flavor text -- these prompts exist only to make the player FEEL an
+// Pure flavor text, these prompts exist only to make the player FEEL an
 // impulse before they click Buy/Sell. They are never wired to price, cash,
 // or scoring in any way; dismissing either option does nothing mechanically.
 

@@ -3,7 +3,7 @@ import { useGame } from '../state/GameContext';
 import { Button } from '../components/ui';
 
 /** Freezes day progression + trading (enforced in the reducer, not just here)
- *  while staying visually light -- toast notifications render at a higher
+ *  while staying visually light, toast notifications render at a higher
  *  z-index than this overlay so news can still be read and dismissed while paused. */
 export function PauseOverlay() {
   const { dispatch } = useGame();
@@ -17,7 +17,7 @@ export function PauseOverlay() {
             <div className="text-3xl mb-2">⏸️</div>
             <h3 className="font-display font-extrabold text-lg mb-1">Game Paused</h3>
             <p className="text-xs text-muted mb-6">
-              The day is frozen -- nothing moves until you hit Resume. Take your time reading the news.
+              The day is frozen. Nothing moves until you hit Resume. Take your time reading the news.
             </p>
             <div className="flex flex-col gap-2">
               <Button variant="primary" className="w-full" onClick={() => dispatch({ type: 'SET_PAUSED', paused: false })}>

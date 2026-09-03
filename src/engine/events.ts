@@ -77,17 +77,17 @@ export function earningsDirection(): 'beat' | 'meet' | 'miss' {
   return weightedChoice({ beat: 40, meet: 35, miss: 25 }) as 'beat' | 'meet' | 'miss';
 }
 
-// Copy-only helpers (no effect on price/regime math) -- used to turn a bare
+// Copy-only helpers (no effect on price/regime math), used to turn a bare
 // beat/meet/miss or rumor direction into a short, emotionally legible headline.
 
 export function earningsMessage(companyName: string, ticker: string, dir: 'beat' | 'meet' | 'miss'): string {
   if (dir === 'beat') {
-    return `BREAKING\n${companyName} beats expectations.\nThe stock surges -- retail investors rush in.`;
+    return `BREAKING\n${companyName} beats expectations.\nThe stock surges. Retail investors rush in.`;
   }
   if (dir === 'miss') {
     return `BREAKING\n${companyName} misses earnings.\nShares fall. Analysts downgrade the stock.\nSocial media calls it dead.`;
   }
-  return `${companyName} (${ticker}) meets expectations -- a quiet, uneventful print.`;
+  return `${companyName} (${ticker}) meets expectations, a quiet, uneventful print.`;
 }
 
 export function rumorMessage(companyName: string, positive: boolean, flavorPool?: string[]): string {
@@ -97,7 +97,7 @@ export function rumorMessage(companyName: string, positive: boolean, flavorPool?
   }
   return positive
     ? `BREAKING\nUnverified rumor: something big is coming for ${companyName}.\nThe hype is building fast.`
-    : `BREAKING\nUnverified rumor swirling about ${companyName}.\nSentiment is turning fast -- nobody's sure what's true.`;
+    : `BREAKING\nUnverified rumor swirling about ${companyName}.\nSentiment is turning fast. Nobody's sure what's true.`;
 }
 
 export function regimeChangeMessage(regime: Regime, enteredCrash: boolean): GameEvent {
@@ -110,7 +110,7 @@ export function regimeChangeMessage(regime: Regime, enteredCrash: boolean): Game
     rally: 'Late Rally',
   };
   if (enteredCrash) {
-    return { id: `regime-${Date.now()}-${Math.random()}`, turn: 0, kind: 'regime', tone: 'bad', message: 'The market just cracked -- volatility is spiking.' };
+    return { id: `regime-${Date.now()}-${Math.random()}`, turn: 0, kind: 'regime', tone: 'bad', message: 'The market just cracked. Volatility is spiking.' };
   }
   return { id: `regime-${Date.now()}-${Math.random()}`, turn: 0, kind: 'regime', tone: 'neutral', message: `Market shifts into: ${label[regime]}` };
 }

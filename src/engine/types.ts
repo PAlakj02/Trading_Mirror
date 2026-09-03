@@ -1,5 +1,5 @@
-// Core domain types for The Trade of Minds simulation engine.
-// Written fresh for this project -- not derived from any reference implementation.
+// Core domain types for the Trade of Mind simulation engine.
+// Written fresh for this project, not derived from any reference implementation.
 
 import type { GameEvent } from './events';
 import type { ScenarioDef } from './scenarios';
@@ -17,7 +17,7 @@ export interface Company {
   name: string;
   ticker: string;
   sector: Sector;
-  /** 1 (very stable) to 5 (very volatile) -- reflects real-world reputation, not a spoiler. */
+  /** 1 (very stable) to 5 (very volatile), reflects real-world reputation, not a spoiler. */
   tier: 1 | 2 | 3 | 4 | 5;
   color: string;
 }
@@ -122,7 +122,7 @@ export interface GameState {
   finished: boolean;
   earningsTurns: number[];
   newsSlots: { turn: number; stockId: string }[];
-  /** Events fired on the most recently advanced turn -- purely cosmetic, never read by scoring. */
+  /** Events fired on the most recently advanced turn, purely cosmetic, never read by scoring. */
   turnEvents: GameEvent[];
 }
 

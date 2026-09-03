@@ -1,4 +1,4 @@
-export function Sparkline({ values, width = 90, height = 28, color = '#5b3df0' }: { values: number[]; width?: number; height?: number; color?: string }) {
+export function Sparkline({ values, width = 90, height = 28, color = 'var(--color-primary)' }: { values: number[]; width?: number; height?: number; color?: string }) {
   if (values.length < 2) return <svg width={width} height={height} />;
   const min = Math.min(...values);
   const max = Math.max(...values);

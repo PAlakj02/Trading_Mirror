@@ -92,7 +92,7 @@ export function Auth() {
         <p className="text-sm text-muted">
           {mode === 'login'
             ? 'Log in to continue your round or see your last report.'
-            : 'Takes a few seconds -- your progress will be saved to this account.'}
+            : 'Takes a few seconds. Your progress will be saved to this account.'}
         </p>
       </div>
 
