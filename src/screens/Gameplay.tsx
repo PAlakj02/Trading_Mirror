@@ -330,8 +330,8 @@ function PortfolioPanel({ game }: { game: GameState }) {
   return (
     <div className="arcade-panel arcade-shadow p-5">
       <div className="grid grid-cols-2 md:grid-cols-3 gap-4 mb-5">
-        <StatBlock label="Cash" value={`$${Math.round(game.cash).toLocaleString()}`} />
-        <StatBlock label="Portfolio Value" value={`$${Math.round(pv).toLocaleString()}`} />
+        <StatBlock label="Cash" value={`$${Math.round(game.cash).toLocaleString()}`} tone={game.cash >= game.startingCash ? 'good' : 'bad'} />
+        <StatBlock label="Portfolio Value" value={`$${Math.round(pv).toLocaleString()}`} tone={pv >= game.startingCash ? 'good' : 'bad'} />
         <StatBlock label="Starting Cash" value={`$${game.startingCash.toLocaleString()}`} />
       </div>
       <div className="overflow-x-auto">
@@ -666,7 +666,10 @@ export function Gameplay() {
               </div>
               <div>
                 <div className="text-[10px] text-arcade-muted font-bold uppercase">Cash</div>
-                <div key={`cash-${game.trades.length}`} className="anim-pop font-display font-extrabold text-sm">
+                <div
+                  key={`cash-${game.trades.length}`}
+                  className={`anim-pop font-display font-extrabold text-sm ${game.cash >= game.startingCash ? 'text-good' : 'text-bad'}`}
+                >
                   ${Math.round(game.cash).toLocaleString()}
                 </div>
               </div>
@@ -678,7 +681,10 @@ export function Gameplay() {
               </div>
               <div className="opacity-70">
                 <div className="text-[10px] text-arcade-muted font-bold uppercase">Portfolio (info only)</div>
-                <div key={`pv-${game.turn}`} className="anim-pop font-display font-bold text-sm">
+                <div
+                  key={`pv-${game.turn}`}
+                  className={`anim-pop font-display font-bold text-sm ${portfolioValue(game) >= game.startingCash ? 'text-good' : 'text-bad'}`}
+                >
                   ${Math.round(portfolioValue(game)).toLocaleString()}
                 </div>
               </div>
