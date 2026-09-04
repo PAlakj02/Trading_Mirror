@@ -24,9 +24,10 @@ export const COMPANY_POOL: Company[] = [
   { id: 'rivn', name: 'Rivian', ticker: 'RIVN', sector: 'Auto', tier: 5, color: '#0B2E33' },
   { id: 'tm', name: 'Toyota', ticker: 'TM', sector: 'Auto', tier: 1, color: '#EB0A1E' },
 
-  { id: 'dis', name: 'Disney', ticker: 'DIS', sector: 'Media', tier: 3, color: '#113CCF' },
-  { id: 'nflx', name: 'Netflix', ticker: 'NFLX', sector: 'Media', tier: 4, color: '#E50914' },
-  { id: 'para', name: 'Paramount', ticker: 'PARA', sector: 'Media', tier: 3, color: '#0064FF' },
+  { id: 'dis', name: 'Disney', ticker: 'DIS', sector: 'Entertainment', tier: 3, color: '#113CCF' },
+  { id: 'nflx', name: 'Netflix', ticker: 'NFLX', sector: 'Entertainment', tier: 4, color: '#E50914' },
+  { id: 'para', name: 'Paramount', ticker: 'PARA', sector: 'Entertainment', tier: 3, color: '#0064FF' },
+  { id: 'hulu', name: 'Hulu', ticker: 'HULU', sector: 'Entertainment', tier: 4, color: '#1CE783' },
 
   { id: 'v', name: 'Visa', ticker: 'V', sector: 'Finance', tier: 2, color: '#1A1F71' },
   { id: 'pypl', name: 'PayPal', ticker: 'PYPL', sector: 'Finance', tier: 3, color: '#003087' },

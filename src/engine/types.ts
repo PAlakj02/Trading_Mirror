@@ -9,7 +9,7 @@ export type Sector =
   | 'Retail'
   | 'Food & Bev'
   | 'Auto'
-  | 'Media'
+  | 'Entertainment'
   | 'Finance';
 
 export interface Company {
