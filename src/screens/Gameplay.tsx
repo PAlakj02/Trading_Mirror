@@ -8,7 +8,6 @@ import { computeLiveAchievements } from '../engine/liveAchievements';
 import { pickBehavioralPrompt, type BehavioralPrompt } from '../engine/behavioralPrompts';
 import { COMPANY_INFO, SECTOR_STYLE } from '../engine/companyInfo';
 import { useGame } from '../state/GameContext';
-import { ToastStack, type ToastItem } from '../components/Toast';
 import { CountdownRing } from '../components/CountdownRing';
 import { CompanyLogo } from '../components/CompanyLogo';
 import { CheckInModal } from './CheckInModal';
@@ -355,7 +354,7 @@ function CompanyStory({
     <div className="cy-card min-h-0 flex flex-col overflow-hidden">
       {/* story progress + company switcher, like flipping through news stories */}
       <div className="flex-none px-2 sm:px-3 pt-2 sm:pt-3">
-        <div className="flex gap-1 mb-2">
+        <div className="hidden sm:flex gap-1 mb-2">
           {game.stocks.map((s, i) => (
             <button
               key={s.company.id}
@@ -423,7 +422,7 @@ function CompanyStory({
                   <span className="cy-chip" style={{ background: sector.bg, color: sector.ink }}>
                     {sector.emoji} {company.sector}
                   </span>
-                  {stock.qty > 0 && <span className="cy-chip bg-[var(--cy-violet)] text-white">Own {stock.qty}</span>}
+                  {stock.qty > 0 && <span className="hidden sm:inline-flex cy-chip bg-[var(--cy-violet)] text-white">Own {stock.qty}</span>}
                 </div>
               </div>
               <div className="text-right flex-none">
@@ -539,7 +538,7 @@ function MarketPulse({
   hypeOn: boolean;
 }) {
   return (
-    <div className="cy-card flex-none bg-[var(--cy-violet)] text-white p-3 relative overflow-hidden">
+    <div className="cy-card shrink-0 bg-[var(--cy-violet)] text-white p-3 relative overflow-hidden">
       <div className="absolute -right-4 -bottom-6 text-[90px] opacity-20 leading-none select-none">{mission.emoji}</div>
       <div className="flex items-center justify-between mb-1">
         <span className="text-[10px] font-bold uppercase tracking-[0.1em] opacity-80">Market pulse</span>
@@ -550,10 +549,10 @@ function MarketPulse({
       <div key={`m-${regime}`} className="anim-fade-up font-bold text-lg leading-tight">
         {mission.emoji} {mission.title.replace('Mission: ', '')}
       </div>
-      <p key={`n-${regime}`} className="anim-fade-up text-xs leading-snug mt-1 opacity-90 line-clamp-2 [@media(min-height:820px)]:line-clamp-3 relative">
+      <p key={`n-${regime}`} className="anim-fade-up text-xs leading-snug mt-1 opacity-90 line-clamp-2 [@media(min-height:820px)]:line-clamp-3 [@media(max-height:760px)]:hidden relative">
         {mission.narrative.slice(0, -1).join(' ')} <span className="font-bold italic">{mission.narrative[mission.narrative.length - 1]}</span>
       </p>
-      <div className="flex flex-wrap gap-1.5 mt-2 relative">
+      <div className="flex flex-wrap gap-1.5 mt-2 relative [@media(max-height:760px)]:hidden">
         <span className="cy-chip text-[var(--cy-ink)]" style={{ background: VOL_BG[game.volState] }}>
           Vol: {VOL_LABEL[game.volState]}
         </span>
@@ -613,7 +612,7 @@ function LiveFeed({ log }: { log: LogEntry[] }) {
   }, [log.length]);
 
   return (
-    <div className="cy-card bg-[var(--cy-dark)] text-white flex-1 min-h-[72px] flex flex-col overflow-hidden">
+    <div className="cy-card bg-[var(--cy-dark)] text-white flex-1 min-h-[64px] flex flex-col overflow-hidden">
       <div className="flex items-center gap-2 px-3 py-2 border-b border-white/15 flex-none">
         <span className="w-2.5 h-2.5 rounded-full bg-[var(--cy-down)]" />
         <span className="w-2.5 h-2.5 rounded-full bg-[var(--cy-lime)]" />
@@ -640,9 +639,9 @@ function NextDayButton({ game, disabled, onNext }: { game: GameState; disabled: 
   const isStart = game.turn === 0;
   const isLast = game.turn === game.sessionLength.turns - 1;
   return (
-    <button onClick={onNext} disabled={disabled} className="cy-btn flex-none w-full bg-[var(--cy-lime)] px-4 py-2.5 sm:py-3 flex items-center justify-between gap-3 text-left">
+    <button onClick={onNext} disabled={disabled} className="cy-btn flex-none w-full bg-[var(--cy-lime)] px-4 py-2 sm:py-3 flex items-center justify-between gap-3 text-left">
       <span>
-        <span className="block text-[10px] font-bold uppercase tracking-[0.1em] opacity-70">
+        <span className="hidden sm:block text-[10px] font-bold uppercase tracking-[0.1em] opacity-70">
           {isStart ? 'Ready?' : isLast ? 'Final bell' : `Day ${game.turn} done`}
         </span>
         <span className="block font-bold text-lg sm:text-xl leading-tight">
@@ -654,22 +653,130 @@ function NextDayButton({ game, disabled, onNext }: { game: GameState; disabled: 
   );
 }
 
-function MobileTicker({ log, regime, mission }: { log: LogEntry[]; regime: Regime; mission: { emoji: string; title: string } }) {
-  const latest = log.filter((e) => e.kind !== 'trade').slice(-3).reverse();
-  const text =
-    latest.length > 0
-      ? latest.map((e) => `${e.icon} ${e.message.replace(/^BREAKING\n/, '').split('\n')[0]}`).join('   ✦   ')
-      : `${mission.emoji} ${mission.title.replace('Mission: ', '')}, watch the market and make your move.`;
+interface NewsItem {
+  id: string;
+  turn: number;
+  tone: 'good' | 'bad' | 'neutral';
+  category: string;
+  message: string;
+}
+
+const NEWS_BG: Record<NewsItem['tone'], string> = {
+  good: 'var(--cy-lime)',
+  bad: 'var(--cy-pink)',
+  neutral: 'var(--cy-paper)',
+};
+
+const NEWS_ICON: Record<NewsItem['tone'], string> = { good: '📈', bad: '📉', neutral: '📰' };
+
+const SLIDE_MS = 4500;
+
+/** News-channel style carousel pinned to the bottom of the Play window. Every
+ *  notification lands here instead of popping over the game: it jumps to the
+ *  first unread headline, auto-advances through the new ones, and keeps the
+ *  whole session's history one tap away with the arrows. */
+function NewsCarousel({ items, regime, mission }: { items: NewsItem[]; regime: Regime; mission: { emoji: string; title: string } }) {
+  const [index, setIndex] = useState(0);
+  const [hovered, setHovered] = useState(false);
+  const seen = useRef(0);
+
+  // new headlines arrived -> jump to the first unread one
+  useEffect(() => {
+    if (items.length > seen.current) setIndex(seen.current);
+    seen.current = items.length;
+  }, [items.length]);
+
+  const hasNext = index < items.length - 1;
+
+  // auto-advance through unread headlines, stops on the newest one
+  useEffect(() => {
+    if (!hasNext || hovered) return;
+    const t = setTimeout(() => setIndex((i) => Math.min(i + 1, items.length - 1)), SLIDE_MS);
+    return () => clearTimeout(t);
+  }, [index, hasNext, hovered, items.length]);
+
+  const item = items[index];
+  const unread = items.length - 1 - index;
+
   return (
-    <div className="lg:hidden flex-none flex items-stretch border-[2.5px] border-[var(--cy-ink)] bg-[var(--cy-dark)] text-white overflow-hidden">
-      <span className="flex-none px-2 flex items-center text-[10px] font-bold text-[var(--cy-ink)]" style={{ background: REGIME_BG[regime] }}>
-        {mission.emoji} {REGIME_LABEL[regime].toUpperCase()}
-      </span>
-      <div className="flex-1 overflow-hidden py-1.5">
-        <div key={text} className="cy-ticker whitespace-nowrap text-[11px] font-semibold inline-block">
-          <span className="px-4">{text}</span>
-          <span className="px-4">{text}</span>
-        </div>
+    <div
+      className="flex-none cy-card flex items-stretch overflow-hidden h-[52px] sm:h-[56px]"
+      onMouseEnter={() => setHovered(true)}
+      onMouseLeave={() => setHovered(false)}
+      role="region"
+      aria-label="Market news"
+      aria-live="polite"
+    >
+      <div className="flex-none flex flex-col items-center justify-center px-2 sm:px-3 bg-[var(--cy-dark)] text-white">
+        <span className="text-[10px] sm:text-[11px] font-bold tracking-[0.1em] text-[var(--cy-lime)] flex items-center gap-1">
+          <span className="w-1.5 h-1.5 rounded-full bg-[var(--cy-down)] cy-blink" /> NEWS
+        </span>
+        <span className="text-[9px] font-bold opacity-60 tabular-nums">{items.length > 0 ? `${index + 1}/${items.length}` : 'LIVE'}</span>
+      </div>
+
+      <div className="relative flex-1 min-w-0 overflow-hidden">
+        <AnimatePresence initial={false} mode="popLayout">
+          <motion.div
+            key={item?.id ?? 'empty'}
+            initial={{ y: '100%', opacity: 0 }}
+            animate={{ y: 0, opacity: 1 }}
+            exit={{ y: '-100%', opacity: 0 }}
+            transition={{ duration: 0.3, ease: 'easeOut' }}
+            className="absolute inset-0 flex items-center gap-2 sm:gap-3 px-2 sm:px-3"
+            style={{ background: item ? NEWS_BG[item.tone] : 'var(--cy-paper)' }}
+          >
+            {item ? (
+              <>
+                <span className="hidden sm:inline-flex cy-chip bg-[var(--cy-ink)] text-white flex-none">
+                  {item.category} · D{item.turn}
+                </span>
+                <p className="text-xs sm:text-sm font-semibold leading-snug line-clamp-2 min-w-0">
+                  <span className="sm:hidden font-bold uppercase text-[10px] mr-1">{item.category}:</span>
+                  {NEWS_ICON[item.tone]} {item.message}
+                </p>
+              </>
+            ) : (
+              <p className="text-xs sm:text-sm font-semibold line-clamp-2" style={{ background: 'transparent' }}>
+                <span className="cy-chip mr-2 text-[var(--cy-ink)]" style={{ background: REGIME_BG[regime] }}>
+                  {REGIME_LABEL[regime]}
+                </span>
+                {mission.emoji} {mission.title.replace('Mission: ', '')}, headlines will show up here as the market moves.
+              </p>
+            )}
+          </motion.div>
+        </AnimatePresence>
+        {/* slide timer while unread headlines are queued */}
+        {hasNext && !hovered && (
+          <motion.span
+            key={`timer-${index}`}
+            className="absolute left-0 bottom-0 h-[3px] bg-[var(--cy-ink)] z-10"
+            initial={{ width: '0%' }}
+            animate={{ width: '100%' }}
+            transition={{ duration: SLIDE_MS / 1000, ease: 'linear' }}
+          />
+        )}
+      </div>
+
+      <div className="flex-none flex items-center gap-1 px-1.5 sm:px-2 border-l-[2.5px] border-[var(--cy-ink)] bg-white">
+        {unread > 0 && (
+          <span className="hidden sm:inline cy-chip bg-[var(--cy-violet)] text-white mr-1">+{unread} new</span>
+        )}
+        <button
+          onClick={() => setIndex((i) => Math.max(0, i - 1))}
+          disabled={index <= 0}
+          aria-label="Previous headline"
+          className="cy-btn bg-white w-7 h-7 sm:w-8 sm:h-8 flex items-center justify-center !shadow-[2px_2px_0_var(--cy-ink)]"
+        >
+          ‹
+        </button>
+        <button
+          onClick={() => setIndex((i) => Math.min(items.length - 1, i + 1))}
+          disabled={!hasNext}
+          aria-label="Next headline"
+          className={`cy-btn w-7 h-7 sm:w-8 sm:h-8 flex items-center justify-center !shadow-[2px_2px_0_var(--cy-ink)] ${unread > 0 ? 'bg-[var(--cy-violet)] text-white' : 'bg-white'}`}
+        >
+          ›
+        </button>
       </div>
     </div>
   );
@@ -706,16 +813,16 @@ function QuestsPanel({ objectives, justCompleted, onClose }: { objectives: Objec
   );
 }
 
-/** Desktop: sits inline in the right rail. Phones: floats over the chart, never over Buy/Sell. */
-function DecisionCard({ prompt, onChoose, inline }: { prompt: BehavioralPrompt; onChoose: (label: string) => void; inline?: boolean }) {
+/** Always laid out inside the page (right rail on desktop, bottom bar on phones), never floating over the game. */
+function DecisionCard({ prompt, onChoose, compact }: { prompt: BehavioralPrompt; onChoose: (label: string) => void; compact?: boolean }) {
   return (
-    <div className={inline ? 'flex-none anim-fade-up' : 'lg:hidden fixed inset-x-4 top-[38%] z-30 anim-modal-in'}>
-      <div className="cy-card bg-[var(--cy-yellow)] p-3">
+    <div className="flex-none anim-fade-up">
+      <div className={`cy-card bg-[var(--cy-yellow)] ${compact ? 'p-2' : 'p-3'}`}>
         <div className="text-[10px] font-bold uppercase tracking-[0.1em] mb-1">💭 Gut check</div>
-        <p className="text-sm font-bold mb-2.5">{prompt.text}</p>
+        <p className={`font-bold ${compact ? 'text-xs mb-1.5' : 'text-sm mb-2.5'}`}>{prompt.text}</p>
         <div className="grid grid-cols-2 gap-2">
           {prompt.options.map((label) => (
-            <button key={label} onClick={() => onChoose(label)} className="cy-btn bg-white px-2 py-2 text-xs">
+            <button key={label} onClick={() => onChoose(label)} className={`cy-btn bg-white px-2 text-xs ${compact ? 'py-1' : 'py-2'}`}>
               {label}
             </button>
           ))}
@@ -732,12 +839,11 @@ export function Gameplay() {
   const [selectedIndex, setSelectedIndex] = useState(0);
   const [direction, setDirection] = useState<1 | -1>(1);
   const [questsOpen, setQuestsOpen] = useState(false);
-  const [toasts, setToasts] = useState<ToastItem[]>([]);
+  const [news, setNews] = useState<NewsItem[]>([]);
   const [log, setLog] = useState<LogEntry[]>([]);
   const [activePrompt, setActivePrompt] = useState<BehavioralPrompt | null>(null);
   const [justCompleted, setJustCompleted] = useState<Set<string>>(new Set());
   const [countdownActive, setCountdownActive] = useState(false);
-  const [achievementPopup, setAchievementPopup] = useState<ReturnType<typeof computeLiveAchievements>[number] | null>(null);
   const lastHandledTurn = useRef(-1);
   const lastTradeCount = useRef(0);
   const prevObjectiveDone = useRef<Set<string>>(new Set());
@@ -748,12 +854,11 @@ export function Gameplay() {
   const game = state.game;
   const stockCount = game?.stocks.length ?? 0;
 
-  const MAX_TOASTS = 3;
-  const pushToast = (tone: ToastItem['tone'], message: string, important = false, category?: string) => {
+  // every notification goes to the bottom news carousel (kept as a full session history)
+  const pushNews = (tone: NewsItem['tone'], message: string, category = 'Update') => {
     const id = `${Date.now()}-${Math.random()}`;
-    setToasts((prev) => [...prev, { id, tone, message, important, category }].slice(-MAX_TOASTS));
+    setNews((prev) => [...prev, { id, tone, message, category, turn: game?.turn ?? 0 }]);
   };
-  const dismissToast = (id: string) => setToasts((prev) => prev.filter((x) => x.id !== id));
 
   const selectIndex = (i: number) => {
     if (stockCount === 0) return;
@@ -778,7 +883,7 @@ export function Gameplay() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [stockCount]);
 
-  // scenario/news/earnings events -> toast + feed log + occasional behavioral prompt
+  // scenario/news/earnings events -> news carousel + feed log + occasional behavioral prompt
   useEffect(() => {
     if (!game) return;
     if (game.turn === lastHandledTurn.current) return;
@@ -790,14 +895,14 @@ export function Gameplay() {
         if (kind === 'earnings') return 'Earnings';
         return 'Rumor';
       };
-      const fresh: ToastItem[] = game.turnEvents.map((e) => ({
+      const fresh: NewsItem[] = game.turnEvents.map((e) => ({
         id: e.id,
+        turn: game.turn,
         tone: e.tone,
-        message: e.message,
-        important: e.kind === 'regime' && e.tone === 'bad',
+        message: e.message.replace(/^BREAKING\n/, '').split('\n').join(' '),
         category: categoryFor(e.kind, e.tone),
       }));
-      setToasts((prev) => [...prev, ...fresh].slice(-MAX_TOASTS));
+      setNews((prev) => [...prev, ...fresh]);
 
       const iconFor = (kind: string) => (kind === 'earnings' ? '📊' : kind === 'news' ? '📰' : '📍');
       setLog((prev) => [
@@ -822,13 +927,13 @@ export function Gameplay() {
       if (hypeRemaining.current > 0 && Math.random() < 0.5) {
         hypeRemaining.current -= 1;
         const line = HYPE_LINES[Math.floor(Math.random() * HYPE_LINES.length)];
-        pushToast('good', `📣 ${line}`, true, 'Hype');
+        pushNews('good', `📣 ${line}`, 'Hype');
       }
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [game?.turn]);
 
-  // trade confirmation toasts + feed log
+  // trade confirmations -> news carousel + feed log
   useEffect(() => {
     if (!game) return;
     if (game.trades.length <= lastTradeCount.current) {
@@ -841,7 +946,7 @@ export function Gameplay() {
       const stock = game.stocks.find((s) => s.company.id === t.stockId);
       const name = stock ? stock.company.name : t.stockId;
       const verb = t.side === 'buy' ? 'Bought' : 'Sold';
-      pushToast(t.side === 'buy' ? 'good' : 'neutral', `${verb} ${t.qty} sh of ${name} @ $${t.price.toFixed(2)}`, false, 'Trade');
+      pushNews(t.side === 'buy' ? 'good' : 'neutral', `${verb} ${t.qty} sh of ${name} @ $${t.price.toFixed(2)}`, 'Trade');
       setLog((prev) => [
         ...prev,
         {
@@ -870,7 +975,7 @@ export function Gameplay() {
       setJustCompleted(newlyDone);
       newlyDone.forEach((id) => {
         const obj = objectives.find((o) => o.id === id);
-        if (obj) pushToast('good', `Quest complete: ${obj.label}`, false, 'Milestone');
+        if (obj) pushNews('good', `Quest complete: ${obj.label}`, 'Milestone');
       });
       const t = setTimeout(() => setJustCompleted(new Set()), 900);
       prevObjectiveDone.current = nowDone;
@@ -880,17 +985,12 @@ export function Gameplay() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [objectives]);
 
-  // achievement popup: fire once the first time a new (non-fallback) achievement id appears
+  // achievement: announce once in the news carousel the first time a new (non-fallback) achievement id appears
   useEffect(() => {
     const real = liveAchievements.filter((a) => a.id !== 'rookie');
     const nowIds = new Set(real.map((a) => a.id));
     const firstNew = real.find((a) => !prevAchievementIds.current.has(a.id));
-    if (firstNew) {
-      setAchievementPopup(firstNew);
-      const t = setTimeout(() => setAchievementPopup(null), 3200);
-      prevAchievementIds.current = nowIds;
-      return () => clearTimeout(t);
-    }
+    if (firstNew) pushNews('good', `${firstNew.icon} ${firstNew.name} unlocked!`, 'Achievement');
     prevAchievementIds.current = nowIds;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [liveAchievements]);
@@ -900,9 +1000,9 @@ export function Gameplay() {
     if (!game) return;
     const nowHalted = isTradingHalted(game);
     if (nowHalted && !wasHalted.current) {
-      pushToast('bad', '⛔ Trading halted. Circuit breakers are in effect.', true, 'Market-Moving');
+      pushNews('bad', '⛔ Trading halted. Circuit breakers are in effect.', 'Market-Moving');
     } else if (!nowHalted && wasHalted.current) {
-      pushToast('good', '✅ Trading has reopened.', true, 'Market-Moving');
+      pushNews('good', '✅ Trading has reopened.', 'Market-Moving');
     }
     wasHalted.current = nowHalted;
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -927,16 +1027,16 @@ export function Gameplay() {
   // instead of silently doing nothing (engine clamps impossible requests to 0).
   const attemptBuy = (stock: Stock, requestedQty: number) => {
     if (halted) {
-      pushToast('bad', 'Trading is halted right now. Circuit breakers are in effect.', true);
+      pushNews('bad', 'Trading is halted right now. Circuit breakers are in effect.', 'Heads up');
       return;
     }
     if (game.cash < stock.price) {
-      pushToast('bad', `Not enough cash to buy ${stock.company.ticker}.`);
+      pushNews('bad', `Not enough cash to buy ${stock.company.ticker}.`, 'Heads up');
       return;
     }
     const qty = Math.max(0, Math.floor(requestedQty));
     if (qty <= 0) {
-      pushToast('bad', 'Enter a quantity greater than zero.');
+      pushNews('bad', 'Enter a quantity greater than zero.', 'Heads up');
       return;
     }
     dispatch({ type: 'BUY', stockId: stock.company.id, qty });
@@ -944,16 +1044,16 @@ export function Gameplay() {
 
   const attemptSell = (stock: Stock, requestedQty: number) => {
     if (halted) {
-      pushToast('bad', 'Trading is halted right now. Circuit breakers are in effect.', true);
+      pushNews('bad', 'Trading is halted right now. Circuit breakers are in effect.', 'Heads up');
       return;
     }
     if (stock.qty <= 0) {
-      pushToast('bad', `You don't own enough ${stock.company.ticker} shares to sell.`);
+      pushNews('bad', `You don't own enough ${stock.company.ticker} shares to sell.`, 'Heads up');
       return;
     }
     const qty = Math.max(0, Math.floor(requestedQty));
     if (qty <= 0) {
-      pushToast('bad', 'Enter a quantity greater than zero.');
+      pushNews('bad', 'Enter a quantity greater than zero.', 'Heads up');
       return;
     }
     dispatch({ type: 'SELL', stockId: stock.company.id, qty });
@@ -973,20 +1073,7 @@ export function Gameplay() {
 
   return (
     <div className="cyber h-[calc(100dvh-4rem-1px)] overflow-hidden flex flex-col gap-2 sm:gap-3 p-2 sm:p-3 lg:p-4">
-      <ToastStack toasts={toasts} onDismiss={dismissToast} />
       {countdownActive && <CountdownRing seconds={mechanic.type === 'countdown' ? mechanic.params.seconds : 8} onDone={() => setCountdownActive(false)} />}
-      {achievementPopup && (
-        <div className="fixed top-[42%] left-1/2 lg:left-[35%] -translate-x-1/2 z-50 pointer-events-none">
-          <div className="anim-modal-in anim-achievement-glow cy-card bg-[var(--cy-dark)] px-5 py-3 flex items-center gap-3">
-            <div className="text-3xl leading-none">{achievementPopup.icon}</div>
-            <div>
-              <div className="text-[10px] font-bold uppercase tracking-[0.1em] text-[var(--cy-lime)]">Achievement unlocked</div>
-              <div className="font-bold text-white text-sm">{achievementPopup.name}</div>
-            </div>
-          </div>
-        </div>
-      )}
-
       <Hud game={game} objectives={objectives} onToggleQuests={() => setQuestsOpen((o) => !o)} onPause={() => dispatch({ type: 'SET_PAUSED', paused: true })} />
 
       <div className="flex-1 min-h-0 grid grid-rows-[minmax(0,1fr)] lg:grid-cols-[minmax(0,1fr)_340px] xl:grid-cols-[minmax(0,1fr)_360px] gap-2 sm:gap-3">
@@ -1002,26 +1089,32 @@ export function Gameplay() {
           halted={halted}
         />
 
-        <aside className="hidden lg:flex flex-col gap-3 min-h-0">
-          <MarketPulse game={game} regime={regime} mission={mission} newsStorm={inNewsStormWindow} hypeOn={hypeOn} />
+        {/* right rail, top to bottom: Next Day, squad, street feed, market pulse */}
+        <aside className="hidden lg:flex flex-col gap-3 min-h-0 overflow-hidden pr-[5px] pb-[5px]">
+          <NextDayButton game={game} disabled={nextDisabled} onNext={nextDay} />
           {showPrompt && activePrompt ? (
-            <DecisionCard prompt={activePrompt} onChoose={dismissPrompt} inline />
+            <DecisionCard prompt={activePrompt} onChoose={dismissPrompt} />
           ) : (
             <SquadList game={game} activeIndex={safeIndex} onSelect={selectIndex} />
           )}
           <LiveFeed log={log} />
-          <NextDayButton game={game} disabled={nextDisabled} onNext={nextDay} />
+          <MarketPulse game={game} regime={regime} mission={mission} newsStorm={inNewsStormWindow} hypeOn={hypeOn} />
         </aside>
       </div>
 
-      {/* phones: news ticker + next day stay inside the same window, under the card */}
-      <MobileTicker log={log} regime={regime} mission={mission} />
+      {/* phones: next day (or a gut check) under the card */}
       <div className="lg:hidden flex-none">
-        <NextDayButton game={game} disabled={nextDisabled} onNext={nextDay} />
+        {showPrompt && activePrompt ? (
+          <DecisionCard prompt={activePrompt} onChoose={dismissPrompt} compact />
+        ) : (
+          <NextDayButton game={game} disabled={nextDisabled} onNext={nextDay} />
+        )}
       </div>
 
+      {/* news carousel, always at the very bottom, never over the game */}
+      <NewsCarousel items={news} regime={regime} mission={mission} />
+
       {questsOpen && <QuestsPanel objectives={objectives} justCompleted={justCompleted} onClose={() => setQuestsOpen(false)} />}
-      {showPrompt && activePrompt && <DecisionCard prompt={activePrompt} onChoose={dismissPrompt} />}
       {game.pendingCheckIn && <CheckInModal />}
       {state.paused && !game.pendingCheckIn && <PauseOverlay />}
     </div>
