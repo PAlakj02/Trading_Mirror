@@ -17,17 +17,26 @@ interface AuthContextValue {
   logIn: (email: string, password: string) => Promise<void>;
   logOut: () => Promise<void>;
   resetPassword: (email: string) => Promise<void>;
+  /** Playing without an account, limited to the Quick Round (4 companies), nothing saved to the cloud. */
+  guest: boolean;
+  playAsGuest: () => void;
+  exitGuest: () => void;
 }
+
+/** How many companies a guest can draft (matches the Quick Round draft size). */
+export const GUEST_MAX_COMPANIES = 4;
 
 const AuthContext = createContext<AuthContextValue | null>(null);
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
   const [authLoading, setAuthLoading] = useState(true);
+  const [guest, setGuest] = useState(false);
 
   useEffect(() => {
     return onAuthStateChanged(auth, (u) => {
       setUser(u);
+      if (u) setGuest(false);
       setAuthLoading(false);
     });
   }, []);
@@ -47,6 +56,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     resetPassword: async (email) => {
       await sendPasswordResetEmail(auth, email.trim());
     },
+    guest,
+    playAsGuest: () => setGuest(true),
+    exitGuest: () => setGuest(false),
   };
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

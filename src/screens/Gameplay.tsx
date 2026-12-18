@@ -1,28 +1,30 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { regimeForTurn } from '../engine/regimes';
+import { AnimatePresence, motion, type PanInfo } from 'framer-motion';
+import { REGIME_LABEL, regimeForTurn } from '../engine/regimes';
 import { MISSION_COPY } from '../engine/missionCopy';
 import { isTradingHalted, portfolioValue } from '../engine/simulation';
-import { computeObjectives } from '../engine/objectives';
+import { computeObjectives, type Objective } from '../engine/objectives';
 import { computeLiveAchievements } from '../engine/liveAchievements';
 import { pickBehavioralPrompt, type BehavioralPrompt } from '../engine/behavioralPrompts';
+import { COMPANY_INFO, SECTOR_STYLE } from '../engine/companyInfo';
 import { useGame } from '../state/GameContext';
-import { IndexChart } from '../components/IndexChart';
-import { Sparkline } from '../components/Sparkline';
 import { ToastStack, type ToastItem } from '../components/Toast';
-import { Sidebar, type GameplayTab } from '../components/Sidebar';
 import { CountdownRing } from '../components/CountdownRing';
-import { QuantityStepper } from '../components/QuantityStepper';
+import { CompanyLogo } from '../components/CompanyLogo';
 import { CheckInModal } from './CheckInModal';
 import { PauseOverlay } from './PauseOverlay';
 import type { GameState, Regime, Stock } from '../engine/types';
+
+// Cyber Street Play screen: everything (money, win/lose, company intel,
+// trading, news feed, next day) lives in ONE viewport-sized window, no page
+// scroll on desktop or phones. Companies are browsed like news stories:
+// swipe / arrow through them one card at a time.
 
 const HYPE_LINES = [
   "Someone just turned $500 into $5,000 overnight. Are you missing this?",
   'A trader in the group chat says they "figured out the pattern." Everyone believes them.',
   "It's up again. It's always up. Why would you sell?",
 ];
-
-// ---------- regime -> mission copy (UI-only, additive; engine files untouched) ----------
 
 const OBJECTIVE_SLUG: Record<Regime, string> = {
   calm: 'BUILD_POSITION',
@@ -34,19 +36,19 @@ const OBJECTIVE_SLUG: Record<Regime, string> = {
 };
 
 const VOL_LABEL: Record<GameState['volState'], string> = { Calm: 'LOW', Normal: 'NORMAL', Turbulent: 'HIGH' };
-const VOL_TONE: Record<GameState['volState'], string> = {
-  Calm: 'bg-good-dim text-good',
-  Normal: 'bg-warn-dim text-warn',
-  Turbulent: 'bg-bad-dim text-bad',
+const VOL_BG: Record<GameState['volState'], string> = {
+  Calm: 'var(--cy-lime)',
+  Normal: 'var(--cy-yellow)',
+  Turbulent: 'var(--cy-pink)',
 };
 
-const TONE_BORDER: Record<string, string> = {
-  good: 'border-good',
-  bad: 'border-bad',
-  warn: 'border-warn',
-  primary: 'border-primary',
-  accent: 'border-accent',
-  muted: 'border-arcade-border',
+const REGIME_BG: Record<Regime, string> = {
+  calm: 'var(--cy-cyan)',
+  euphoria: 'var(--cy-yellow)',
+  crash: 'var(--cy-pink)',
+  bottom: 'var(--cy-orange)',
+  recovery: 'var(--cy-lime)',
+  rally: 'var(--cy-lime)',
 };
 
 interface LogEntry {
@@ -57,367 +59,679 @@ interface LogEntry {
   kind: 'trade' | 'news' | 'earnings' | 'regime';
 }
 
-function StatBlock({ label, value, tone }: { label: string; value: string; tone?: 'good' | 'bad' }) {
-  return (
-    <div>
-      <div className="text-[10px] uppercase text-arcade-muted font-bold tracking-wide">{label}</div>
-      <div className={`font-display font-extrabold text-lg ${tone === 'good' ? 'text-good' : tone === 'bad' ? 'text-bad' : ''}`}>
-        {value}
-      </div>
-    </div>
-  );
+const FEED_COLOR: Record<LogEntry['kind'], string> = {
+  trade: 'var(--cy-lime)',
+  news: 'var(--cy-cyan)',
+  earnings: 'var(--cy-yellow)',
+  regime: 'var(--cy-pink)',
+};
+
+const money = (n: number) => `$${Math.round(n).toLocaleString()}`;
+const signedMoney = (n: number) => `${n >= 0 ? '+' : '−'}$${Math.abs(Math.round(n)).toLocaleString()}`;
+
+function dayChange(stock: Stock): number {
+  const h = stock.priceHistory;
+  return h.length > 1 ? (h[h.length - 1] / h[h.length - 2] - 1) * 100 : 0;
 }
 
-/** Compact sidebar widget, objectives + live achievement merged into one
- *  small card so it reads as a secondary widget, not a panel competing with
- *  the chart for attention. */
-function ProgressWidget({
-  objectives,
-  justCompleted,
-  achievement,
-}: {
-  objectives: ReturnType<typeof computeObjectives>;
-  justCompleted: Set<string>;
-  achievement: ReturnType<typeof computeLiveAchievements>[number] | undefined;
-}) {
-  const doneCount = objectives.filter((o) => o.done).length;
-  return (
-    <div className="arcade-panel arcade-shadow-sm p-4">
-      <div className="flex items-center justify-between mb-3">
-        <div className="text-[11px] font-bold uppercase tracking-wide text-arcade-muted">🎯 Objectives</div>
-        <div className="text-[11px] font-bold text-primary">
-          {doneCount}/{objectives.length}
-        </div>
+// ---------- small building blocks ----------
+
+/** Responsive line chart that fills its parent box (no fixed pixel height). */
+function FlexChart({ values, up }: { values: number[]; up: boolean }) {
+  const color = up ? 'var(--cy-up)' : 'var(--cy-down)';
+  if (values.length < 2) {
+    return (
+      <div className="w-full h-full flex items-center justify-center cy-label text-center px-4">
+        Chart fills in once the market opens. Hit Start Trading!
       </div>
-      <div className="flex flex-col gap-2">
-        {objectives.map((o) => (
-          <div key={o.id} className={`flex items-center gap-2 text-xs ${justCompleted.has(o.id) ? 'anim-pop' : ''}`}>
-            <span
-              className={`flex-none w-4 h-4 rounded-full border flex items-center justify-center text-[9px] font-black transition-colors ${
-                o.done ? 'bg-good border-good text-white' : 'border-arcade-border'
-              }`}
-            >
-              {o.done ? '✓' : ''}
-            </span>
-            <span className={o.done ? 'font-medium' : 'text-arcade-muted'}>{o.label}</span>
-          </div>
+    );
+  }
+  const min = Math.min(...values);
+  const max = Math.max(...values);
+  const range = max - min || 1;
+  const pad = 8;
+  const coords = values.map((v, i) => [(i / (values.length - 1)) * 100, pad + (100 - pad * 2) * (1 - (v - min) / range)] as const);
+  const line = coords.map(([x, y]) => `${x},${y}`).join(' ');
+  const area = `0,100 ${line} 100,100`;
+  const [lx, ly] = coords[coords.length - 1];
+
+  return (
+    <div className="relative w-full h-full">
+      <svg viewBox="0 0 100 100" preserveAspectRatio="none" className="absolute inset-0 w-full h-full overflow-visible">
+        {[25, 50, 75].map((y) => (
+          <line key={y} x1={0} x2={100} y1={y} y2={y} stroke="#111" strokeOpacity={0.12} strokeDasharray="2 2" vectorEffect="non-scaling-stroke" />
         ))}
-      </div>
-
-      {achievement && (
-        <div key={achievement.id} className="anim-fade-up border-t border-arcade-border mt-3 pt-3">
-          <div className="text-[10px] font-bold uppercase tracking-wide text-primary mb-1.5">Live Achievement</div>
-          <div className="flex items-center gap-2">
-            <div className="text-xl leading-none">{achievement.icon}</div>
-            <div className="text-xs font-bold">{achievement.name}</div>
-          </div>
-        </div>
-      )}
+        <polygon points={area} fill={color} fillOpacity={0.14} />
+        <polyline points={line} fill="none" stroke={color} strokeWidth={3} strokeLinejoin="round" strokeLinecap="round" vectorEffect="non-scaling-stroke" />
+      </svg>
+      <span
+        className="absolute w-3.5 h-3.5 rounded-full border-2 border-[var(--cy-ink)]"
+        style={{ left: `${lx}%`, top: `${ly}%`, transform: 'translate(-50%, -50%)', background: color }}
+      />
+      <span className="absolute top-0 left-0 text-[10px] font-bold text-[var(--cy-muted)] tabular-nums">HI ${max.toFixed(2)}</span>
+      <span className="absolute bottom-0 left-0 text-[10px] font-bold text-[var(--cy-muted)] tabular-nums">LO ${min.toFixed(2)}</span>
     </div>
   );
 }
 
-function BehavioralPromptBanner({ prompt, onChoose }: { prompt: BehavioralPrompt; onChoose: (label: string) => void }) {
+/** 1-5 filled blocks, used for the volatility (tier) and crowd-hype meters. */
+function BlockMeter({ value, max = 5, fill }: { value: number; max?: number; fill: string }) {
   return (
-    <div className="anim-fade-up arcade-panel arcade-shadow-sm p-4 mb-4 bg-arcade-gray flex items-center justify-between gap-4 flex-wrap">
-      <p className="text-sm font-semibold flex-1 min-w-[220px]">💭 {prompt.text}</p>
-      <div className="flex gap-2">
-        {prompt.options.map((label) => (
-          <button
-            key={label}
-            onClick={() => onChoose(label)}
-            className="arcade-btn arcade-press bg-white px-3 py-2 text-xs font-bold"
-          >
-            {label}
-          </button>
-        ))}
-      </div>
+    <div className="flex gap-[3px]">
+      {Array.from({ length: max }, (_, i) => (
+        <span key={i} className="w-3 h-2.5 border-[1.5px] border-[var(--cy-ink)]" style={{ background: i < value ? fill : 'transparent' }} />
+      ))}
     </div>
   );
 }
 
-function TargetAssetPanel({
+function DayProgress({ turn, total }: { turn: number; total: number }) {
+  return (
+    <div className="flex gap-[2px] w-full" aria-label={`Day ${turn} of ${total}`}>
+      {Array.from({ length: total }, (_, i) => (
+        <span
+          key={i}
+          className={`flex-1 h-2 border-[1.5px] border-[var(--cy-ink)] transition-colors duration-300 ${i === turn - 1 ? 'anim-pop' : ''}`}
+          style={{ background: i < turn ? 'var(--cy-violet)' : 'transparent' }}
+        />
+      ))}
+    </div>
+  );
+}
+
+// ---------- HUD: money + winning/losing, always visible ----------
+
+function Hud({
   game,
-  selectedId,
-  setSelectedId,
-  onBuy,
-  onSell,
-  disabled,
+  objectives,
+  onToggleQuests,
+  onPause,
 }: {
   game: GameState;
-  selectedId: string;
-  setSelectedId: (id: string) => void;
-  onBuy: (stock: Stock, qty: number) => void;
-  onSell: (stock: Stock, qty: number) => void;
-  disabled?: boolean;
+  objectives: Objective[];
+  onToggleQuests: () => void;
+  onPause: () => void;
 }) {
-  const [timeframe, setTimeframe] = useState<'1H' | '4H' | '1D'>('4H');
-  const stock = game.stocks.find((s) => s.company.id === selectedId) ?? game.stocks[0];
-  const chg =
-    stock.priceHistory.length > 1
-      ? (stock.priceHistory[stock.priceHistory.length - 1] / stock.priceHistory[stock.priceHistory.length - 2] - 1) * 100
-      : 0;
-  const windowSize = timeframe === '1H' ? 6 : timeframe === '4H' ? 12 : stock.priceHistory.length;
-  const values = stock.priceHistory.slice(-windowSize);
-  const affordable = Math.floor(game.cash / stock.price);
+  const pv = portfolioValue(game);
+  const pnl = pv - game.startingCash;
+  const pnlPct = (pnl / game.startingCash) * 100;
+  const status = pnl > 0.5 ? 'WINNING' : pnl < -0.5 ? 'LOSING' : 'EVEN';
+  const statusBg = status === 'WINNING' ? 'var(--cy-lime)' : status === 'LOSING' ? 'var(--cy-pink)' : 'var(--cy-paper)';
+  const invested = pv - game.cash;
+  const done = objectives.filter((o) => o.done).length;
+
+  const controls = (
+    <>
+      <button onClick={onToggleQuests} className="cy-btn bg-[var(--cy-violet)] text-white px-2.5 py-1.5 text-xs whitespace-nowrap">
+        🎯 {done}/{objectives.length}
+      </button>
+      <button
+        onClick={onPause}
+        disabled={!!game.pendingCheckIn}
+        aria-label="Pause game"
+        className="cy-btn bg-white px-2.5 py-1.5 text-xs"
+      >
+        ⏸
+      </button>
+    </>
+  );
 
   return (
-    <div className="arcade-panel arcade-shadow p-4 md:p-6">
-      <div className="flex gap-1.5 flex-wrap mb-4">
-        {game.stocks.map((s) => {
-          const isSelected = selectedId === s.company.id;
-          return (
-            <button
-              key={s.company.id}
-              onClick={() => setSelectedId(s.company.id)}
-              aria-pressed={isSelected}
-              className={`arcade-pill arcade-press border transition-colors ${
-                isSelected
-                  ? 'bg-primary border-primary text-white arcade-shadow-sm'
-                  : 'bg-surface border-arcade-border text-arcade-ink hover:border-primary'
-              }`}
-            >
-              {s.company.ticker}
-            </button>
-          );
-        })}
-      </div>
-
-      <div className="flex items-start justify-between flex-wrap gap-3 mb-1">
-        <div>
-          <div className="text-[11px] font-bold uppercase text-arcade-muted tracking-wide">Target Asset</div>
-          <div className="flex items-baseline gap-2 flex-wrap">
-            <span className="font-display font-extrabold text-2xl">{stock.company.name}</span>
-            <span className={`font-bold text-sm ${chg >= 0 ? 'text-good' : 'text-bad'}`}>
-              {chg >= 0 ? '+' : ''}
-              {chg.toFixed(2)}%
+    <div className="cy-card flex-none p-2 sm:p-3">
+      <div className="grid grid-cols-3 lg:grid-cols-[minmax(170px,220px)_1fr_1fr_1.2fr_auto] gap-2 items-stretch">
+        <div className="hidden lg:flex flex-col justify-center gap-1.5 pr-2">
+          <div className="flex items-baseline justify-between">
+            <span className="cy-label">Day</span>
+            <span key={`turn-${game.turn}`} className="anim-pop font-bold text-lg tabular-nums">
+              {game.turn}
+              <span className="text-[var(--cy-muted)] text-sm">/{game.sessionLength.turns}</span>
             </span>
           </div>
-          <div className="text-xs text-arcade-muted mt-0.5">
-            <span
-              key={`price-${stock.company.id}-${game.turn}`}
-              className={`inline-block rounded px-0.5 ${chg >= 0 ? 'anim-flash-good' : 'anim-flash-bad'}`}
-            >
-              ${stock.price.toFixed(2)}
-            </span>{' '}
-            &middot;{' '}
-            {stock.qty > 0 ? `${stock.qty} sh held @ avg $${stock.avgCost.toFixed(2)}` : 'No position yet'}
+          <DayProgress turn={game.turn} total={game.sessionLength.turns} />
+        </div>
+
+        <div className="cy-card-sm bg-[var(--cy-yellow)] px-2 py-1.5 sm:px-3 min-w-0">
+          <div className="cy-label !text-[var(--cy-ink)]/70">💵 Cash left</div>
+          <div key={`cash-${game.trades.length}`} className="anim-pop font-bold text-base sm:text-xl lg:text-2xl tabular-nums truncate">
+            {money(game.cash)}
           </div>
         </div>
-        <div className="flex gap-1.5">
-          {(['1H', '4H', '1D'] as const).map((tf) => (
+
+        <div className="cy-card-sm bg-white px-2 py-1.5 sm:px-3 min-w-0">
+          <div className="cy-label">📦 Net worth</div>
+          <div key={`pv-${game.turn}-${game.trades.length}`} className="anim-pop font-bold text-base sm:text-xl lg:text-2xl tabular-nums truncate">
+            {money(pv)}
+          </div>
+          <div className="hidden sm:block text-[10px] font-semibold text-[var(--cy-muted)] tabular-nums truncate">
+            {money(invested)} in stocks
+          </div>
+        </div>
+
+        <div className="cy-card-sm px-2 py-1.5 sm:px-3 min-w-0 flex flex-col justify-center" style={{ background: statusBg }}>
+          <div className="flex items-center justify-between gap-1">
+            <span className="cy-label !text-[var(--cy-ink)]/70">{status === 'WINNING' ? '🏆' : status === 'LOSING' ? '💀' : '⚖️'} Profit</span>
+            <span className="hidden sm:inline cy-chip bg-[var(--cy-ink)] text-white !border-[var(--cy-ink)] !text-[9px]">{status}</span>
+          </div>
+          <div className="font-bold text-base sm:text-xl lg:text-2xl tabular-nums truncate">
+            {signedMoney(pnl)}
+            <span className="text-[11px] sm:text-sm font-semibold ml-1">({pnlPct >= 0 ? '+' : ''}{pnlPct.toFixed(1)}%)</span>
+          </div>
+        </div>
+
+        <div className="hidden lg:flex items-center gap-2">{controls}</div>
+      </div>
+
+      {/* phones: day + progress + controls on their own slim row */}
+      <div className="lg:hidden flex items-center gap-2 mt-2">
+        <span className="font-bold text-xs whitespace-nowrap tabular-nums">
+          DAY {game.turn}/{game.sessionLength.turns}
+        </span>
+        <div className="flex-1">
+          <DayProgress turn={game.turn} total={game.sessionLength.turns} />
+        </div>
+        {controls}
+      </div>
+    </div>
+  );
+}
+
+// ---------- Company story card: info + chart + trade, one company at a time ----------
+
+function TradeDock({
+  stock,
+  cash,
+  disabled,
+  onBuy,
+  onSell,
+}: {
+  stock: Stock;
+  cash: number;
+  disabled: boolean;
+  onBuy: (qty: number) => void;
+  onSell: (qty: number) => void;
+}) {
+  const affordable = Math.floor(cash / stock.price);
+  const [qty, setQty] = useState(1);
+
+  // fresh quantity whenever the player flips to another company
+  useEffect(() => setQty(1), [stock.company.id]);
+
+  const clamp = (n: number) => Math.max(1, Math.min(9999, Math.floor(n) || 1));
+  const canBuy = !disabled && qty >= 1 && qty <= affordable;
+  const canSell = !disabled && qty >= 1 && qty <= stock.qty;
+  const presets = [
+    { label: '5', value: 5 },
+    { label: '10', value: 10 },
+    { label: 'MAX', value: Math.max(1, affordable > 0 ? affordable : stock.qty) },
+  ];
+
+  return (
+    <div className="flex-none border-t-[2.5px] border-[var(--cy-ink)] bg-[var(--cy-bg)] p-2 sm:p-3">
+      <div className="flex items-center gap-1.5 sm:gap-2 mb-2">
+        <button disabled={disabled} onClick={() => setQty((q) => clamp(q - 1))} className="cy-btn bg-white w-8 h-8 sm:w-9 sm:h-9 text-lg leading-none flex-none" aria-label="Fewer shares">
+          −
+        </button>
+        <input
+          type="number"
+          min={1}
+          value={qty}
+          disabled={disabled}
+          onChange={(e) => setQty(clamp(Number(e.target.value)))}
+          className="w-14 sm:w-16 h-8 sm:h-9 text-center font-bold border-[2.5px] border-[var(--cy-ink)] bg-white tabular-nums outline-none focus:bg-[var(--cy-violet-soft)]"
+          aria-label="Number of shares"
+        />
+        <button disabled={disabled} onClick={() => setQty((q) => clamp(q + 1))} className="cy-btn bg-white w-8 h-8 sm:w-9 sm:h-9 text-lg leading-none flex-none" aria-label="More shares">
+          +
+        </button>
+        <div className="flex gap-1 ml-auto">
+          {presets.map((p) => (
             <button
-              key={tf}
-              onClick={() => setTimeframe(tf)}
-              aria-pressed={timeframe === tf}
-              className={`arcade-btn arcade-press px-3 py-1.5 text-xs ${
-                timeframe === tf ? 'bg-primary border-primary text-white' : 'bg-surface text-arcade-ink'
-              }`}
+              key={p.label}
+              disabled={disabled}
+              onClick={() => setQty(p.value)}
+              className={`cy-chip ${qty === p.value ? 'bg-[var(--cy-violet)] text-white' : 'bg-white'} hover:bg-[var(--cy-violet-soft)] disabled:opacity-40`}
             >
-              {tf}
+              {p.label}
             </button>
           ))}
         </div>
       </div>
 
-      <div className="my-5">
-        <IndexChart values={values} color={chg >= 0 ? 'var(--color-good)' : 'var(--color-bad)'} height={260} />
-      </div>
-
-      <div className="grid sm:grid-cols-2 gap-4">
-        <QuantityStepper
-          max={affordable}
-          tone="buy"
-          actionLabel="Buy"
-          disabled={disabled}
-          helperText={affordable > 0 ? `You can afford up to ${affordable} sh` : 'Not enough cash to buy'}
-          onExecute={(qty) => onBuy(stock, qty)}
-        />
-        <div className="flex flex-col gap-1.5">
-          <QuantityStepper
-            max={stock.qty}
-            tone="sell"
-            actionLabel="Sell"
-            disabled={disabled}
-            helperText={stock.qty > 0 ? `You hold ${stock.qty} sh` : 'No shares held'}
-            onExecute={(qty) => onSell(stock, qty)}
-          />
-          <button
-            disabled={disabled || stock.qty <= 0}
-            onClick={() => onSell(stock, stock.qty)}
-            className="arcade-btn arcade-shadow-sm arcade-press bg-arcade-border text-white py-2 text-xs disabled:opacity-40 disabled:cursor-not-allowed"
-          >
-            Sell All ({stock.qty})
-          </button>
-        </div>
-      </div>
-    </div>
-  );
-}
-
-function TradeStockCard({
-  stock,
-  cash,
-  onBuy,
-  onSell,
-  disabled,
-}: {
-  stock: Stock;
-  cash: number;
-  onBuy: (stock: Stock, qty: number) => void;
-  onSell: (stock: Stock, qty: number) => void;
-  disabled?: boolean;
-}) {
-  const chg =
-    stock.priceHistory.length > 1
-      ? (stock.priceHistory[stock.priceHistory.length - 1] / stock.priceHistory[stock.priceHistory.length - 2] - 1) * 100
-      : 0;
-  const affordable = Math.floor(cash / stock.price);
-
-  return (
-    <div className="arcade-panel arcade-shadow p-4">
-      <div className="flex items-center justify-between mb-2">
-        <div>
-          <div className="font-display font-bold text-sm">{stock.company.name}</div>
-          <div className="text-[11px] text-arcade-muted">
-            {stock.company.ticker} &middot; {stock.company.sector}
-          </div>
-        </div>
-        <div className="text-right">
-          <div className="font-bold">${stock.price.toFixed(2)}</div>
-          <div className={`text-xs font-semibold ${chg >= 0 ? 'text-good' : 'text-bad'}`}>
-            {chg >= 0 ? '+' : ''}
-            {chg.toFixed(1)}%
-          </div>
-        </div>
-      </div>
-      {stock.qty > 0 && (
-        <div className="text-xs text-arcade-muted mb-2">
-          {stock.qty} sh &middot; avg ${stock.avgCost.toFixed(2)}
-        </div>
-      )}
-      <div className="flex flex-col gap-3">
-        <QuantityStepper
-          max={affordable}
-          tone="buy"
-          actionLabel="Buy"
-          disabled={disabled}
-          helperText={affordable > 0 ? `Afford up to ${affordable} sh` : 'Not enough cash'}
-          onExecute={(qty) => onBuy(stock, qty)}
-        />
-        <QuantityStepper
-          max={stock.qty}
-          tone="sell"
-          actionLabel="Sell"
-          disabled={disabled}
-          helperText={stock.qty > 0 ? `Hold ${stock.qty} sh` : 'No shares held'}
-          onExecute={(qty) => onSell(stock, qty)}
-        />
-        <button
-          disabled={disabled || stock.qty <= 0}
-          onClick={() => onSell(stock, stock.qty)}
-          className="arcade-btn arcade-shadow-sm arcade-press bg-arcade-border text-white py-2 text-xs disabled:opacity-40 disabled:cursor-not-allowed"
-        >
-          Sell All ({stock.qty})
+      <div className="grid grid-cols-2 gap-2">
+        <button disabled={!canBuy} onClick={() => onBuy(qty)} className="cy-btn bg-[var(--cy-lime)] py-2.5 sm:py-3 text-sm sm:text-base">
+          ▲ BUY {qty}
+          <span className="block text-[10px] sm:text-[11px] font-semibold opacity-75 tabular-nums">
+            {affordable > 0 ? `${money(qty * stock.price)} · max ${affordable}` : 'Not enough cash'}
+          </span>
+        </button>
+        <button disabled={!canSell} onClick={() => onSell(qty)} className="cy-btn bg-[var(--cy-pink)] py-2.5 sm:py-3 text-sm sm:text-base">
+          ▼ SELL {qty}
+          <span className="block text-[10px] sm:text-[11px] font-semibold opacity-75 tabular-nums">
+            {stock.qty > 0 ? `You hold ${stock.qty}` : 'No shares yet'}
+          </span>
         </button>
       </div>
     </div>
   );
 }
 
-function PortfolioPanel({ game }: { game: GameState }) {
-  const pv = portfolioValue(game);
+function CompanyStory({
+  game,
+  index,
+  direction,
+  onSelect,
+  onStep,
+  onBuy,
+  onSell,
+  disabled,
+  halted,
+}: {
+  game: GameState;
+  index: number;
+  direction: 1 | -1;
+  onSelect: (i: number) => void;
+  onStep: (delta: 1 | -1) => void;
+  onBuy: (stock: Stock, qty: number) => void;
+  onSell: (stock: Stock, qty: number) => void;
+  disabled: boolean;
+  halted: boolean;
+}) {
+  const stock = game.stocks[index];
+  const { company } = stock;
+  const info = COMPANY_INFO[company.id];
+  const sector = SECTOR_STYLE[company.sector];
+  const chg = dayChange(stock);
+  const up = chg >= 0;
+  const posPnl = stock.qty > 0 ? (stock.price - stock.avgCost) * stock.qty : null;
+  const posPct = stock.qty > 0 ? (stock.price / stock.avgCost - 1) * 100 : null;
+  const hype = Math.max(1, Math.min(5, Math.round(stock.sentiment / 20)));
+
+  const handleDragEnd = (_: unknown, info: PanInfo) => {
+    if (info.offset.x < -60) onStep(1);
+    else if (info.offset.x > 60) onStep(-1);
+  };
+
   return (
-    <div className="arcade-panel arcade-shadow p-5">
-      <div className="grid grid-cols-2 md:grid-cols-3 gap-4 mb-5">
-        <StatBlock label="Cash" value={`$${Math.round(game.cash).toLocaleString()}`} tone={game.cash >= game.startingCash ? 'good' : 'bad'} />
-        <StatBlock label="Portfolio Value" value={`$${Math.round(pv).toLocaleString()}`} tone={pv >= game.startingCash ? 'good' : 'bad'} />
-        <StatBlock label="Starting Cash" value={`$${game.startingCash.toLocaleString()}`} />
+    <div className="cy-card min-h-0 flex flex-col overflow-hidden">
+      {/* story progress + company switcher, like flipping through news stories */}
+      <div className="flex-none px-2 sm:px-3 pt-2 sm:pt-3">
+        <div className="flex gap-1 mb-2">
+          {game.stocks.map((s, i) => (
+            <button
+              key={s.company.id}
+              onClick={() => onSelect(i)}
+              aria-label={`Show ${s.company.name}`}
+              className="flex-1 h-1.5 border-[1.5px] border-[var(--cy-ink)] transition-colors"
+              style={{ background: i === index ? 'var(--cy-ink)' : i < index ? 'var(--cy-violet)' : 'transparent' }}
+            />
+          ))}
+        </div>
+        <div className="flex gap-1.5 overflow-x-auto pb-1 -mx-0.5 px-0.5">
+          {game.stocks.map((s, i) => {
+            const c = dayChange(s);
+            const active = i === index;
+            return (
+              <button
+                key={s.company.id}
+                onClick={() => onSelect(i)}
+                aria-pressed={active}
+                className={`flex-none flex items-center gap-1.5 border-2 border-[var(--cy-ink)] pl-1 pr-2 py-1 transition ${
+                  active ? 'bg-[var(--cy-lime)] shadow-[3px_3px_0_var(--cy-ink)] -translate-y-px' : 'bg-white hover:bg-[var(--cy-violet-soft)]'
+                }`}
+              >
+                <CompanyLogo company={s.company} size={22} />
+                <span className="text-[11px] font-bold">{s.company.ticker}</span>
+                <span className={`text-[10px] font-bold tabular-nums ${c >= 0 ? 'text-[var(--cy-up)]' : 'text-[var(--cy-down)]'}`}>
+                  {c >= 0 ? '▲' : '▼'}
+                  {Math.abs(c).toFixed(1)}
+                </span>
+                {s.qty > 0 && <span className="w-1.5 h-1.5 rounded-full bg-[var(--cy-violet)]" title="You own this" />}
+              </button>
+            );
+          })}
+        </div>
       </div>
-      <div className="overflow-x-auto">
-        <table className="w-full text-sm">
-          <thead>
-            <tr className="text-left text-[11px] uppercase text-arcade-muted border-b-2 border-arcade-border">
-              <th className="pb-2 font-bold">Company</th>
-              <th className="pb-2 font-bold">Trend</th>
-              <th className="pb-2 font-bold">Qty</th>
-              <th className="pb-2 font-bold">Avg Cost</th>
-              <th className="pb-2 font-bold">Price</th>
-              <th className="pb-2 font-bold">Current Value</th>
-              <th className="pb-2 font-bold">Gain/Loss</th>
-              <th className="pb-2 font-bold">Profit %</th>
-            </tr>
-          </thead>
-          <tbody>
-            {game.stocks.map((s) => {
-              const unrealPct = s.qty > 0 ? (s.price / s.avgCost - 1) * 100 : null;
-              const currentValue = s.qty * s.price;
-              const gainLoss = s.qty > 0 ? (s.price - s.avgCost) * s.qty : null;
-              return (
-                <tr key={s.company.id} className="border-b border-arcade-border/20">
-                  <td className="py-2 font-semibold">{s.company.name}</td>
-                  <td className="py-2">
-                    <Sparkline values={s.priceHistory.slice(-10)} width={64} height={20} color={unrealPct != null && unrealPct < 0 ? 'var(--color-bad)' : 'var(--color-good)'} />
-                  </td>
-                  <td className="py-2">{s.qty}</td>
-                  <td className="py-2">{s.qty > 0 ? `$${s.avgCost.toFixed(2)}` : '—'}</td>
-                  <td className="py-2">${s.price.toFixed(2)}</td>
-                  <td className="py-2 font-semibold">{s.qty > 0 ? `$${Math.round(currentValue).toLocaleString()}` : '—'}</td>
-                  <td className={`py-2 font-semibold ${gainLoss == null ? 'text-arcade-muted' : gainLoss >= 0 ? 'text-good' : 'text-bad'}`}>
-                    {gainLoss == null ? '—' : `${gainLoss >= 0 ? '+' : ''}$${Math.round(gainLoss).toLocaleString()}`}
-                  </td>
-                  <td className={`py-2 font-semibold ${unrealPct == null ? 'text-arcade-muted' : unrealPct >= 0 ? 'text-good' : 'text-bad'}`}>
-                    {unrealPct == null ? '—' : `${unrealPct >= 0 ? '+' : ''}${unrealPct.toFixed(1)}%`}
-                  </td>
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
+
+      {/* swipeable story body */}
+      <div className="relative flex-1 min-h-0 overflow-hidden">
+        <AnimatePresence initial={false} custom={direction} mode="popLayout">
+          <motion.div
+            key={company.id}
+            custom={direction}
+            variants={{
+              enter: (d: number) => ({ x: d * 60, opacity: 0 }),
+              center: { x: 0, opacity: 1 },
+              exit: (d: number) => ({ x: d * -60, opacity: 0 }),
+            }}
+            initial="enter"
+            animate="center"
+            exit="exit"
+            transition={{ duration: 0.22, ease: 'easeOut' }}
+            drag="x"
+            dragConstraints={{ left: 0, right: 0 }}
+            dragElastic={0.25}
+            onDragEnd={handleDragEnd}
+            className="absolute inset-0 flex flex-col px-2 sm:px-3 pt-1 pb-2 sm:pb-3 gap-2 touch-pan-y select-none"
+          >
+            {/* header */}
+            <div className="flex-none flex items-start gap-2 sm:gap-3">
+              <CompanyLogo company={company} size={48} className="cy-card-sm !shadow-[3px_3px_0_var(--cy-ink)] sm:!w-16 sm:!h-16" />
+              <div className="min-w-0 flex-1">
+                <h2 className="font-bold uppercase leading-none tracking-tight text-xl sm:text-3xl lg:text-4xl truncate">{company.name}</h2>
+                <div className="flex items-center gap-1.5 mt-1 flex-wrap">
+                  <span className="cy-chip bg-[var(--cy-ink)] text-white">{company.ticker}</span>
+                  <span className="cy-chip" style={{ background: sector.bg, color: sector.ink }}>
+                    {sector.emoji} {company.sector}
+                  </span>
+                  {stock.qty > 0 && <span className="cy-chip bg-[var(--cy-violet)] text-white">Own {stock.qty}</span>}
+                </div>
+              </div>
+              <div className="text-right flex-none">
+                <div
+                  key={`px-${company.id}-${game.turn}`}
+                  className={`font-bold text-xl sm:text-3xl tabular-nums leading-none px-1 ${up ? 'anim-flash-good' : 'anim-flash-bad'}`}
+                >
+                  ${stock.price.toFixed(2)}
+                </div>
+                <span
+                  className="cy-chip mt-1 tabular-nums"
+                  style={{ background: up ? 'var(--cy-lime)' : 'var(--cy-pink)' }}
+                >
+                  {up ? '▲' : '▼'} {Math.abs(chg).toFixed(2)}% today
+                </span>
+              </div>
+            </div>
+
+            {/* chart + intel */}
+            <div className="flex-1 min-h-0 grid grid-rows-[minmax(0,1fr)_auto] lg:grid-rows-1 lg:grid-cols-[minmax(0,1fr)_260px] gap-2 sm:gap-3">
+              <div className="min-h-[90px] relative border-2 border-[var(--cy-ink)] bg-white p-2 sm:p-3">
+                {halted && (
+                  <div className="absolute inset-0 z-10 bg-[var(--cy-pink)]/90 flex flex-col items-center justify-center text-center p-3 anim-halt-pulse">
+                    <div className="text-2xl">⛔</div>
+                    <div className="font-bold">TRADING HALTED</div>
+                    <div className="text-xs font-semibold">Circuit breakers are on. Watch and wait.</div>
+                  </div>
+                )}
+                <FlexChart values={stock.priceHistory} up={up} />
+              </div>
+
+              <div className="border-2 border-[var(--cy-ink)] bg-[var(--cy-violet-soft)] p-2 sm:p-3 flex flex-col gap-1.5 lg:gap-2.5 min-h-0 overflow-hidden">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="cy-label !text-[var(--cy-violet)]">Intel file</span>
+                  {info && <span className="text-[10px] sm:text-[11px] font-bold truncate">{info.tagline}</span>}
+                </div>
+                {info && (
+                  <>
+                    <p className="text-[11px] sm:text-xs leading-snug line-clamp-2 lg:line-clamp-none">{info.about}</p>
+                    <p className="hidden lg:block text-xs leading-snug border-l-[3px] border-[var(--cy-violet)] pl-2">
+                      <span className="font-bold">Fun fact: </span>
+                      {info.funFact}
+                    </p>
+                  </>
+                )}
+                <div className="flex flex-wrap items-center gap-x-4 gap-y-1 lg:flex-col lg:items-stretch lg:gap-1.5 lg:mt-auto">
+                  <div className="flex items-center gap-2 lg:justify-between">
+                    <span className="cy-label">Risk</span>
+                    <BlockMeter value={company.tier} fill="var(--cy-orange)" />
+                  </div>
+                  <div className="flex items-center gap-2 lg:justify-between">
+                    <span className="cy-label">Crowd hype</span>
+                    <BlockMeter value={hype} fill="var(--cy-pink)" />
+                  </div>
+                  <div className="flex items-center gap-2 lg:justify-between text-[11px] sm:text-xs font-bold tabular-nums">
+                    <span className="cy-label">Your P/L</span>
+                    {posPnl == null ? (
+                      <span className="text-[var(--cy-muted)]">No position</span>
+                    ) : (
+                      <span className={posPnl >= 0 ? 'text-[var(--cy-up)]' : 'text-[var(--cy-down)]'}>
+                        {signedMoney(posPnl)} ({posPct! >= 0 ? '+' : ''}
+                        {posPct!.toFixed(1)}%)
+                      </span>
+                    )}
+                  </div>
+                </div>
+              </div>
+            </div>
+          </motion.div>
+        </AnimatePresence>
+
+        {/* desktop prev/next arrows */}
+        <button
+          onClick={() => onStep(-1)}
+          aria-label="Previous company"
+          className="hidden sm:flex absolute left-1 top-1/2 -translate-y-1/2 z-10 cy-btn bg-white w-8 h-8 items-center justify-center !shadow-[2px_2px_0_var(--cy-ink)]"
+        >
+          ‹
+        </button>
+        <button
+          onClick={() => onStep(1)}
+          aria-label="Next company"
+          className="hidden sm:flex absolute right-1 top-1/2 -translate-y-1/2 z-10 cy-btn bg-white w-8 h-8 items-center justify-center !shadow-[2px_2px_0_var(--cy-ink)]"
+        >
+          ›
+        </button>
+      </div>
+
+      <TradeDock
+        stock={stock}
+        cash={game.cash}
+        disabled={disabled}
+        onBuy={(q) => onBuy(stock, q)}
+        onSell={(q) => onSell(stock, q)}
+      />
+    </div>
+  );
+}
+
+// ---------- right rail (desktop) ----------
+
+function MarketPulse({
+  game,
+  regime,
+  mission,
+  newsStorm,
+  hypeOn,
+}: {
+  game: GameState;
+  regime: Regime;
+  mission: { emoji: string; title: string; narrative: string[] };
+  newsStorm: boolean;
+  hypeOn: boolean;
+}) {
+  return (
+    <div className="cy-card flex-none bg-[var(--cy-violet)] text-white p-3 relative overflow-hidden">
+      <div className="absolute -right-4 -bottom-6 text-[90px] opacity-20 leading-none select-none">{mission.emoji}</div>
+      <div className="flex items-center justify-between mb-1">
+        <span className="text-[10px] font-bold uppercase tracking-[0.1em] opacity-80">Market pulse</span>
+        <span className="cy-chip text-[var(--cy-ink)]" style={{ background: REGIME_BG[regime] }}>
+          {REGIME_LABEL[regime]}
+        </span>
+      </div>
+      <div key={`m-${regime}`} className="anim-fade-up font-bold text-lg leading-tight">
+        {mission.emoji} {mission.title.replace('Mission: ', '')}
+      </div>
+      <p key={`n-${regime}`} className="anim-fade-up text-xs leading-snug mt-1 opacity-90 line-clamp-2 [@media(min-height:820px)]:line-clamp-3 relative">
+        {mission.narrative.slice(0, -1).join(' ')} <span className="font-bold italic">{mission.narrative[mission.narrative.length - 1]}</span>
+      </p>
+      <div className="flex flex-wrap gap-1.5 mt-2 relative">
+        <span className="cy-chip text-[var(--cy-ink)]" style={{ background: VOL_BG[game.volState] }}>
+          Vol: {VOL_LABEL[game.volState]}
+        </span>
+        <span className="cy-chip bg-white text-[var(--cy-ink)]">🎯 {OBJECTIVE_SLUG[regime]}</span>
+        {newsStorm && <span className="cy-chip bg-[var(--cy-pink)] text-[var(--cy-ink)] anim-halt-pulse">🔔 Alert storm</span>}
+        {hypeOn && <span className="cy-chip bg-[var(--cy-yellow)] text-[var(--cy-ink)]">📣 Hype rising</span>}
       </div>
     </div>
   );
 }
 
-/** Cash/Portfolio already live in the HUD strip, this strip only adds what
- *  the HUD doesn't show: a quick trade + news feed. */
-function ActivityStrip({ game, log }: { game: GameState; log: LogEntry[] }) {
-  const recentTrades = game.trades.slice(-5).reverse();
-  const recentNews = log.filter((e) => e.kind !== 'trade').slice(-4).reverse();
-
+function SquadList({ game, activeIndex, onSelect }: { game: GameState; activeIndex: number; onSelect: (i: number) => void }) {
   return (
-    <div className="arcade-panel arcade-shadow-sm p-4 mt-4">
-      <div className="text-[11px] font-bold uppercase tracking-wide text-arcade-muted mb-3">Recent Activity</div>
-      {recentTrades.length === 0 && recentNews.length === 0 && <div className="text-sm text-arcade-muted">Nothing yet.</div>}
-      <div className="flex flex-col gap-1.5 max-h-32 overflow-y-auto">
-        {recentTrades.map((t, i) => {
-          const s = game.stocks.find((x) => x.company.id === t.stockId);
+    <div className="cy-card shrink min-h-[96px] p-2.5 flex flex-col overflow-hidden">
+      <div className="flex-none flex items-center justify-between mb-1.5 px-0.5">
+        <span className="font-bold text-sm">YOUR SQUAD</span>
+        <span className="cy-label">{game.stocks.filter((s) => s.qty > 0).length} owned</span>
+      </div>
+      <div className="flex flex-col min-h-0 overflow-y-auto">
+        {game.stocks.map((s, i) => {
+          const value = s.qty * s.price;
+          const pct = s.qty > 0 ? (s.price / s.avgCost - 1) * 100 : null;
           return (
-            <div key={`t${i}`} className="text-xs flex justify-between gap-2">
-              <span>
-                {t.side === 'buy' ? '🟢 Bought' : '🔴 Sold'} {t.qty} {s?.company.ticker}
-              </span>
-              <span className="text-arcade-muted flex-none">Day {t.turn}</span>
-            </div>
+            <button
+              key={s.company.id}
+              onClick={() => onSelect(i)}
+              className={`flex items-center gap-2 px-1.5 py-1 text-left border-2 transition ${
+                i === activeIndex ? 'border-[var(--cy-ink)] bg-[var(--cy-lime)]' : 'border-transparent hover:bg-[var(--cy-violet-soft)]'
+              }`}
+            >
+              <CompanyLogo company={s.company} size={26} className="border-[1.5px] border-[var(--cy-ink)]" />
+              <div className="min-w-0 flex-1">
+                <div className="text-xs font-bold leading-tight truncate">{s.company.name}</div>
+                <div className="text-[10px] text-[var(--cy-muted)] font-semibold">{s.qty > 0 ? `${s.qty} sh` : 'Not owned'}</div>
+              </div>
+              <div className="text-right tabular-nums">
+                <div className="text-xs font-bold">{s.qty > 0 ? money(value) : `$${s.price.toFixed(2)}`}</div>
+                {pct != null && (
+                  <div className={`text-[10px] font-bold ${pct >= 0 ? 'text-[var(--cy-up)]' : 'text-[var(--cy-down)]'}`}>
+                    {pct >= 0 ? '+' : ''}
+                    {pct.toFixed(1)}%
+                  </div>
+                )}
+              </div>
+            </button>
           );
         })}
-        {recentNews.map((n) => (
-          <div key={n.id} className="text-xs flex justify-between gap-2">
-            <span className="truncate">
-              {n.icon} {n.message.split('\n')[0]}
-            </span>
-            <span className="text-arcade-muted flex-none">Day {n.turn}</span>
-          </div>
-        ))}
       </div>
     </div>
   );
 }
+
+function LiveFeed({ log }: { log: LogEntry[] }) {
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (ref.current) ref.current.scrollTop = ref.current.scrollHeight;
+  }, [log.length]);
+
+  return (
+    <div className="cy-card bg-[var(--cy-dark)] text-white flex-1 min-h-[72px] flex flex-col overflow-hidden">
+      <div className="flex items-center gap-2 px-3 py-2 border-b border-white/15 flex-none">
+        <span className="w-2.5 h-2.5 rounded-full bg-[var(--cy-down)]" />
+        <span className="w-2.5 h-2.5 rounded-full bg-[var(--cy-lime)]" />
+        <span className="text-[11px] font-bold text-[var(--cy-lime)] tracking-wide">STREET_FEED</span>
+        <span className="ml-auto text-[10px] font-bold text-[var(--cy-lime)]/70">LIVE</span>
+      </div>
+      <div ref={ref} className="cy-scroll flex-1 min-h-0 overflow-y-auto px-3 py-2 font-mono text-[11px] leading-relaxed">
+        {log.length === 0 && <div className="text-white/50">[day 0] Market opens soon. Pick a company and make a move.</div>}
+        {log.map((e) => (
+          <div key={e.id} className="anim-fade-up">
+            <span className="text-white/45">[d{e.turn}]</span>{' '}
+            <span style={{ color: FEED_COLOR[e.kind] }}>
+              {e.icon} {e.message.replace(/^BREAKING\n/, '').split('\n').join(' ')}
+            </span>
+          </div>
+        ))}
+        <span className="cy-blink text-[var(--cy-lime)]">_</span>
+      </div>
+    </div>
+  );
+}
+
+function NextDayButton({ game, disabled, onNext }: { game: GameState; disabled: boolean; onNext: () => void }) {
+  const isStart = game.turn === 0;
+  const isLast = game.turn === game.sessionLength.turns - 1;
+  return (
+    <button onClick={onNext} disabled={disabled} className="cy-btn flex-none w-full bg-[var(--cy-lime)] px-4 py-2.5 sm:py-3 flex items-center justify-between gap-3 text-left">
+      <span>
+        <span className="block text-[10px] font-bold uppercase tracking-[0.1em] opacity-70">
+          {isStart ? 'Ready?' : isLast ? 'Final bell' : `Day ${game.turn} done`}
+        </span>
+        <span className="block font-bold text-lg sm:text-xl leading-tight">
+          {isStart ? 'START TRADING' : isLast ? 'FINISH SEASON' : `NEXT DAY · ${game.turn + 1}`}
+        </span>
+      </span>
+      <span className="cy-nudge text-2xl">→</span>
+    </button>
+  );
+}
+
+function MobileTicker({ log, regime, mission }: { log: LogEntry[]; regime: Regime; mission: { emoji: string; title: string } }) {
+  const latest = log.filter((e) => e.kind !== 'trade').slice(-3).reverse();
+  const text =
+    latest.length > 0
+      ? latest.map((e) => `${e.icon} ${e.message.replace(/^BREAKING\n/, '').split('\n')[0]}`).join('   ✦   ')
+      : `${mission.emoji} ${mission.title.replace('Mission: ', '')}, watch the market and make your move.`;
+  return (
+    <div className="lg:hidden flex-none flex items-stretch border-[2.5px] border-[var(--cy-ink)] bg-[var(--cy-dark)] text-white overflow-hidden">
+      <span className="flex-none px-2 flex items-center text-[10px] font-bold text-[var(--cy-ink)]" style={{ background: REGIME_BG[regime] }}>
+        {mission.emoji} {REGIME_LABEL[regime].toUpperCase()}
+      </span>
+      <div className="flex-1 overflow-hidden py-1.5">
+        <div key={text} className="cy-ticker whitespace-nowrap text-[11px] font-semibold inline-block">
+          <span className="px-4">{text}</span>
+          <span className="px-4">{text}</span>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function QuestsPanel({ objectives, justCompleted, onClose }: { objectives: Objective[]; justCompleted: Set<string>; onClose: () => void }) {
+  return (
+    <div className="fixed inset-0 z-40" onClick={onClose}>
+      <div
+        className="cy-card absolute right-3 top-[9.5rem] lg:top-[8.5rem] w-[min(320px,calc(100vw-1.5rem))] p-3 anim-modal-in"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="flex items-center justify-between mb-2">
+          <span className="font-bold">🎯 QUESTS</span>
+          <button onClick={onClose} className="text-lg leading-none px-1" aria-label="Close quests">
+            ×
+          </button>
+        </div>
+        <div className="flex flex-col gap-1.5">
+          {objectives.map((o) => (
+            <div key={o.id} className={`flex items-center gap-2 text-xs ${justCompleted.has(o.id) ? 'anim-pop' : ''}`}>
+              <span
+                className="flex-none w-5 h-5 border-2 border-[var(--cy-ink)] flex items-center justify-center text-[10px] font-black"
+                style={{ background: o.done ? 'var(--cy-lime)' : 'white' }}
+              >
+                {o.done ? '✓' : ''}
+              </span>
+              <span className={o.done ? 'font-bold line-through decoration-2' : 'font-medium'}>{o.label}</span>
+            </div>
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/** Desktop: sits inline in the right rail. Phones: floats over the chart, never over Buy/Sell. */
+function DecisionCard({ prompt, onChoose, inline }: { prompt: BehavioralPrompt; onChoose: (label: string) => void; inline?: boolean }) {
+  return (
+    <div className={inline ? 'flex-none anim-fade-up' : 'lg:hidden fixed inset-x-4 top-[38%] z-30 anim-modal-in'}>
+      <div className="cy-card bg-[var(--cy-yellow)] p-3">
+        <div className="text-[10px] font-bold uppercase tracking-[0.1em] mb-1">💭 Gut check</div>
+        <p className="text-sm font-bold mb-2.5">{prompt.text}</p>
+        <div className="grid grid-cols-2 gap-2">
+          {prompt.options.map((label) => (
+            <button key={label} onClick={() => onChoose(label)} className="cy-btn bg-white px-2 py-2 text-xs">
+              {label}
+            </button>
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// ---------- screen ----------
 
 export function Gameplay() {
   const { state, dispatch } = useGame();
-  const [tab, setTab] = useState<GameplayTab>('terminal');
-  const [selectedStockId, setSelectedStockId] = useState<string>('');
+  const [selectedIndex, setSelectedIndex] = useState(0);
+  const [direction, setDirection] = useState<1 | -1>(1);
+  const [questsOpen, setQuestsOpen] = useState(false);
   const [toasts, setToasts] = useState<ToastItem[]>([]);
   const [log, setLog] = useState<LogEntry[]>([]);
   const [activePrompt, setActivePrompt] = useState<BehavioralPrompt | null>(null);
@@ -432,6 +746,7 @@ export function Gameplay() {
   const wasHalted = useRef(false);
 
   const game = state.game;
+  const stockCount = game?.stocks.length ?? 0;
 
   const MAX_TOASTS = 3;
   const pushToast = (tone: ToastItem['tone'], message: string, important = false, category?: string) => {
@@ -440,13 +755,30 @@ export function Gameplay() {
   };
   const dismissToast = (id: string) => setToasts((prev) => prev.filter((x) => x.id !== id));
 
-  useEffect(() => {
-    if (game && !selectedStockId && game.stocks.length > 0) {
-      setSelectedStockId(game.stocks[0].company.id);
-    }
-  }, [game, selectedStockId]);
+  const selectIndex = (i: number) => {
+    if (stockCount === 0) return;
+    setDirection(i >= selectedIndex ? 1 : -1);
+    setSelectedIndex(((i % stockCount) + stockCount) % stockCount);
+  };
+  const stepCompany = (delta: 1 | -1) => {
+    if (stockCount === 0) return;
+    setDirection(delta);
+    setSelectedIndex((i) => (i + delta + stockCount) % stockCount);
+  };
 
-  // scenario/news/earnings events -> toast + permanent journal log + occasional behavioral prompt
+  // keyboard: ← / → flip through companies (ignored while typing a quantity)
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.target as HTMLElement)?.tagName === 'INPUT') return;
+      if (e.key === 'ArrowRight') stepCompany(1);
+      if (e.key === 'ArrowLeft') stepCompany(-1);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [stockCount]);
+
+  // scenario/news/earnings events -> toast + feed log + occasional behavioral prompt
   useEffect(() => {
     if (!game) return;
     if (game.turn === lastHandledTurn.current) return;
@@ -496,7 +828,7 @@ export function Gameplay() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [game?.turn]);
 
-  // trade confirmation toasts + permanent journal log
+  // trade confirmation toasts + feed log
   useEffect(() => {
     if (!game) return;
     if (game.trades.length <= lastTradeCount.current) {
@@ -526,7 +858,6 @@ export function Gameplay() {
 
   const objectives = useMemo(() => (game ? computeObjectives(game) : []), [game]);
   const liveAchievements = useMemo(() => (game ? computeLiveAchievements(game) : []), [game]);
-  const spotlightAchievement = liveAchievements[liveAchievements.length - 1];
 
   // objective-completion pop animation: diff against previously-seen done ids
   useEffect(() => {
@@ -539,7 +870,7 @@ export function Gameplay() {
       setJustCompleted(newlyDone);
       newlyDone.forEach((id) => {
         const obj = objectives.find((o) => o.id === id);
-        if (obj) pushToast('good', `Objective complete: ${obj.label}`, false, 'Milestone');
+        if (obj) pushToast('good', `Quest complete: ${obj.label}`, false, 'Milestone');
       });
       const t = setTimeout(() => setJustCompleted(new Set()), 900);
       prevObjectiveDone.current = nowDone;
@@ -564,7 +895,7 @@ export function Gameplay() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [liveAchievements]);
 
-  // trading-halt start/stop notification, purely informational, mirrors the persistent banner
+  // trading-halt start/stop notification
   useEffect(() => {
     if (!game) return;
     const nowHalted = isTradingHalted(game);
@@ -577,8 +908,9 @@ export function Gameplay() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [game?.turn]);
 
-  if (!game) return null;
+  if (!game || game.stocks.length === 0) return null;
 
+  const safeIndex = Math.min(selectedIndex, game.stocks.length - 1);
   const regime = regimeForTurn(game.segments, Math.max(game.turn, 1));
   const narrativeOverride = game.scenario.narrative[regime];
   const mission = narrativeOverride
@@ -587,11 +919,12 @@ export function Gameplay() {
   const halted = isTradingHalted(game);
   const { mechanic } = game.scenario;
   const inNewsStormWindow = mechanic.type === 'newsStorm' && regime === mechanic.duringRegime;
+  const hypeOn = mechanic.type === 'hype' && regime === mechanic.duringRegime;
+  const nextDisabled = !!game.pendingCheckIn || state.paused;
+  const showPrompt = !!activePrompt && !game.pendingCheckIn && !state.paused;
 
-  // Debugged root cause (previous pass): buy()/sell() in the engine correctly
-  // clamp an impossible request down to 0 and no-op, but nothing told the
-  // player WHY. Every trade goes through here first so a failure is always
-  // explained instead of silently doing nothing.
+  // Every trade goes through here first so a failure is always explained
+  // instead of silently doing nothing (engine clamps impossible requests to 0).
   const attemptBuy = (stock: Stock, requestedQty: number) => {
     if (halted) {
       pushToast('bad', 'Trading is halted right now. Circuit breakers are in effect.', true);
@@ -636,170 +969,59 @@ export function Gameplay() {
     setActivePrompt(null);
   };
 
+  const nextDay = () => dispatch({ type: 'NEXT_TURN' });
+
   return (
-    <div className="arcade min-h-screen flex">
+    <div className="cyber h-[calc(100dvh-4rem-1px)] overflow-hidden flex flex-col gap-2 sm:gap-3 p-2 sm:p-3 lg:p-4">
       <ToastStack toasts={toasts} onDismiss={dismissToast} />
       {countdownActive && <CountdownRing seconds={mechanic.type === 'countdown' ? mechanic.params.seconds : 8} onDone={() => setCountdownActive(false)} />}
       {achievementPopup && (
-        <div className="fixed top-20 left-1/2 -translate-x-1/2 z-50 pointer-events-none">
-          <div className="anim-modal-in anim-achievement-glow arcade-panel arcade-shadow bg-arcade-ink border-arcade-neon px-5 py-3 flex items-center gap-3">
+        <div className="fixed top-[42%] left-1/2 lg:left-[35%] -translate-x-1/2 z-50 pointer-events-none">
+          <div className="anim-modal-in anim-achievement-glow cy-card bg-[var(--cy-dark)] px-5 py-3 flex items-center gap-3">
             <div className="text-3xl leading-none">{achievementPopup.icon}</div>
             <div>
-              <div className="text-[10px] font-extrabold uppercase tracking-wide text-arcade-neon">Achievement unlocked</div>
-              <div className="font-display font-extrabold text-white text-sm">{achievementPopup.name}</div>
+              <div className="text-[10px] font-bold uppercase tracking-[0.1em] text-[var(--cy-lime)]">Achievement unlocked</div>
+              <div className="font-bold text-white text-sm">{achievementPopup.name}</div>
             </div>
           </div>
         </div>
       )}
-      <Sidebar active={tab} onSelect={setTab} onEndSession={() => dispatch({ type: 'RESTART' })} />
 
-      <div className="flex-1 flex flex-col min-w-0">
-        {/* HUD strip, Day/progress, cash & portfolio at a glance, session controls */}
-        <div className="sticky top-0 z-20 bg-arcade-surface border-b border-arcade-border px-4 md:px-6 py-3">
-          <div className="flex items-center justify-between gap-3 flex-wrap">
-            <div className="flex items-center gap-4 md:gap-6 flex-wrap">
-              <div>
-                <div className="text-[10px] text-arcade-muted font-bold uppercase">Day</div>
-                <div key={`turn-${game.turn}`} className="anim-pop font-display font-extrabold text-sm">
-                  {game.turn}/{game.sessionLength.turns}
-                </div>
-              </div>
-              <div>
-                <div className="text-[10px] text-arcade-muted font-bold uppercase">Cash</div>
-                <div
-                  key={`cash-${game.trades.length}`}
-                  className={`anim-pop font-display font-extrabold text-sm ${game.cash >= game.startingCash ? 'text-good' : 'text-bad'}`}
-                >
-                  ${Math.round(game.cash).toLocaleString()}
-                </div>
-              </div>
-              <div>
-                <div className="text-[10px] text-arcade-muted font-bold uppercase">Holdings</div>
-                <div key={`hold-${game.trades.length}`} className="anim-pop font-display font-extrabold text-sm">
-                  {game.stocks.filter((s) => s.qty > 0).length} stocks
-                </div>
-              </div>
-              <div className="opacity-70">
-                <div className="text-[10px] text-arcade-muted font-bold uppercase">Portfolio (info only)</div>
-                <div
-                  key={`pv-${game.turn}`}
-                  className={`anim-pop font-display font-bold text-sm ${portfolioValue(game) >= game.startingCash ? 'text-good' : 'text-bad'}`}
-                >
-                  ${Math.round(portfolioValue(game)).toLocaleString()}
-                </div>
-              </div>
-              <div>
-                <div className="text-[10px] text-arcade-muted font-bold uppercase">Mirror Index</div>
-                <div key={`idx-${game.turn}`} className="anim-pop font-display font-extrabold text-sm">
-                  {Math.round(game.indexValue)}
-                </div>
-              </div>
-            </div>
-            <div className="flex items-center gap-2 flex-none">
-              <button
-                onClick={() => dispatch({ type: 'SET_PAUSED', paused: true })}
-                disabled={!!game.pendingCheckIn}
-                aria-label="Pause game"
-                className="arcade-btn arcade-shadow-sm arcade-press bg-arcade-gray text-arcade-ink px-3 py-2.5 text-sm disabled:opacity-40 disabled:cursor-not-allowed"
-              >
-                ⏸️
-              </button>
-              <button
-                onClick={() => dispatch({ type: 'NEXT_TURN' })}
-                disabled={!!game.pendingCheckIn || state.paused}
-                className="arcade-btn arcade-shadow arcade-press bg-primary text-white px-5 py-2.5 text-sm font-bold disabled:opacity-40 disabled:cursor-not-allowed whitespace-nowrap"
-              >
-                {game.turn === 0 ? 'Start Trading →' : 'Next Day →'}
-              </button>
-            </div>
-          </div>
-          <div className="h-1.5 bg-arcade-gray rounded-full mt-3 overflow-hidden">
-            <div
-              className="h-full bg-primary rounded-full transition-all duration-500 ease-out"
-              style={{ width: `${Math.min(100, (game.turn / game.sessionLength.turns) * 100)}%` }}
-            />
-          </div>
-        </div>
+      <Hud game={game} objectives={objectives} onToggleQuests={() => setQuestsOpen((o) => !o)} onPause={() => dispatch({ type: 'SET_PAUSED', paused: true })} />
 
-        <div className="flex-1 overflow-y-auto p-6">
-          {/* situation card, mission narrative, market state, halt banner, all in one place */}
-          <div className="arcade-panel arcade-shadow-sm p-4 md:p-5 mb-4">
-            <h1 className="font-display font-extrabold text-lg md:text-xl tracking-tight flex items-center gap-2">
-              <span className="text-xl">{mission.emoji}</span> {mission.title}
-            </h1>
-            <div className="flex flex-wrap gap-2 mt-3 mb-1">
-              <span className={`arcade-pill ${VOL_TONE[game.volState]}`}>Volatility: {VOL_LABEL[game.volState]}</span>
-              <span className="arcade-pill bg-primary-dim text-primary">Objective: {OBJECTIVE_SLUG[regime]}</span>
-              {inNewsStormWindow && (
-                <span className="arcade-pill bg-bad-dim text-bad anim-halt-pulse">🔔 High alert volume</span>
-              )}
-              {mechanic.type === 'hype' && regime === mechanic.duringRegime && (
-                <span className="arcade-pill bg-good-dim text-good">📣 Crowd hype rising</span>
-              )}
-            </div>
-            {halted && (
-              <div className="anim-fade-up anim-halt-pulse rounded-xl border border-bad bg-bad-dim px-4 py-3 mt-3 flex items-center gap-2.5">
-                <span className="text-xl leading-none">⛔</span>
-                <div>
-                  <div className="font-display font-extrabold text-sm text-bad">Trading Halted</div>
-                  <div className="text-xs text-arcade-ink/70">Circuit breakers have frozen the market. You can only watch until it lifts.</div>
-                </div>
-              </div>
-            )}
-            {tab === 'terminal' && (
-              <div
-                key={`narrative-${regime}`}
-                className={`anim-fade-up text-sm text-arcade-ink/80 leading-relaxed max-w-2xl border-l-2 pl-3 mt-3 transition-colors duration-500 ${TONE_BORDER[mission.tone] ?? 'border-arcade-border'}`}
-              >
-                {mission.narrative.map((line, i) => (
-                  <p key={i} className={i === mission.narrative.length - 1 ? 'italic font-semibold mt-1' : ''}>
-                    {line}
-                  </p>
-                ))}
-              </div>
-            )}
-          </div>
+      <div className="flex-1 min-h-0 grid grid-rows-[minmax(0,1fr)] lg:grid-cols-[minmax(0,1fr)_340px] xl:grid-cols-[minmax(0,1fr)_360px] gap-2 sm:gap-3">
+        <CompanyStory
+          game={game}
+          index={safeIndex}
+          direction={direction}
+          onSelect={selectIndex}
+          onStep={stepCompany}
+          onBuy={attemptBuy}
+          onSell={attemptSell}
+          disabled={halted || state.paused}
+          halted={halted}
+        />
 
-          {tab === 'terminal' && activePrompt && <BehavioralPromptBanner prompt={activePrompt} onChoose={dismissPrompt} />}
-
-          <div className="grid grid-cols-1 xl:grid-cols-[1fr_280px] gap-4">
-            <div className="min-w-0">
-              {tab === 'terminal' && (
-                <TargetAssetPanel
-                  game={game}
-                  selectedId={selectedStockId || game.stocks[0]?.company.id}
-                  setSelectedId={setSelectedStockId}
-                  onBuy={attemptBuy}
-                  onSell={attemptSell}
-                  disabled={halted || state.paused}
-                />
-              )}
-              {tab === 'trade' && (
-                <div className="grid sm:grid-cols-2 gap-4">
-                  {game.stocks.map((s) => (
-                    <TradeStockCard
-                      key={s.company.id}
-                      stock={s}
-                      cash={game.cash}
-                      onBuy={attemptBuy}
-                      onSell={attemptSell}
-                      disabled={halted || state.paused}
-                    />
-                  ))}
-                </div>
-              )}
-              {tab === 'portfolio' && <PortfolioPanel game={game} />}
-
-              {tab === 'terminal' && <ActivityStrip game={game} log={log} />}
-            </div>
-
-            <div className="flex flex-col gap-4">
-              <ProgressWidget objectives={objectives} justCompleted={justCompleted} achievement={spotlightAchievement} />
-            </div>
-          </div>
-        </div>
+        <aside className="hidden lg:flex flex-col gap-3 min-h-0">
+          <MarketPulse game={game} regime={regime} mission={mission} newsStorm={inNewsStormWindow} hypeOn={hypeOn} />
+          {showPrompt && activePrompt ? (
+            <DecisionCard prompt={activePrompt} onChoose={dismissPrompt} inline />
+          ) : (
+            <SquadList game={game} activeIndex={safeIndex} onSelect={selectIndex} />
+          )}
+          <LiveFeed log={log} />
+          <NextDayButton game={game} disabled={nextDisabled} onNext={nextDay} />
+        </aside>
       </div>
 
+      {/* phones: news ticker + next day stay inside the same window, under the card */}
+      <MobileTicker log={log} regime={regime} mission={mission} />
+      <div className="lg:hidden flex-none">
+        <NextDayButton game={game} disabled={nextDisabled} onNext={nextDay} />
+      </div>
+
+      {questsOpen && <QuestsPanel objectives={objectives} justCompleted={justCompleted} onClose={() => setQuestsOpen(false)} />}
+      {showPrompt && activePrompt && <DecisionCard prompt={activePrompt} onChoose={dismissPrompt} />}
       {game.pendingCheckIn && <CheckInModal />}
       {state.paused && !game.pendingCheckIn && <PauseOverlay />}
     </div>

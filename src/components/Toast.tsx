@@ -11,9 +11,9 @@ export interface ToastItem {
 }
 
 const TONE_STYLE: Record<ToastItem['tone'], string> = {
-  good: 'border-good bg-good-dim text-good',
-  bad: 'border-bad bg-bad-dim text-bad',
-  neutral: 'border-border bg-surface text-ink',
+  good: 'bg-[var(--cy-lime)] text-[var(--cy-ink)]',
+  bad: 'bg-[var(--cy-pink)] text-[var(--cy-ink)]',
+  neutral: 'bg-white text-[var(--cy-ink)]',
 };
 
 const TONE_ICON: Record<ToastItem['tone'], string> = { good: '📈', bad: '📉', neutral: '📰' };
@@ -42,8 +42,8 @@ function ToastCard({ toast, onDismiss }: { toast: ToastItem; onDismiss: (id: str
 
   return (
     <div
-      className={`relative rounded-xl border pl-3 pr-7 py-2.5 text-xs whitespace-pre-line leading-snug shadow-sm ${TONE_STYLE[toast.tone]} ${
-        toast.important ? 'font-bold border-l-4' : 'font-medium'
+      className={`relative border-2 border-[var(--cy-ink)] shadow-[3px_3px_0_var(--cy-ink)] pl-3 pr-7 py-2 text-xs whitespace-pre-line leading-snug ${TONE_STYLE[toast.tone]} ${
+        toast.important ? 'font-bold border-l-[6px]' : 'font-medium'
       } ${leaving ? 'anim-toast-out' : 'anim-toast-in'}`}
     >
       <button
@@ -58,7 +58,7 @@ function ToastCard({ toast, onDismiss }: { toast: ToastItem; onDismiss: (id: str
         <div className="text-[9px] font-extrabold uppercase tracking-wide opacity-70 mb-0.5">{toast.category}</div>
       )}
       <span className="mr-1.5">{toast.important ? '❗' : TONE_ICON[toast.tone]}</span>
-      {toast.message}
+      {toast.message.replace(/^BREAKING\n/, '').split('\n').join(' ')}
     </div>
   );
 }
@@ -67,7 +67,7 @@ export function ToastStack({ toasts, onDismiss }: { toasts: ToastItem[]; onDismi
   const visible = toasts.slice(-MAX_VISIBLE);
   if (visible.length === 0) return null;
   return (
-    <div className="fixed top-20 right-4 z-50 flex flex-col gap-2 max-w-[280px] w-full">
+    <div className="fixed top-[15rem] left-3 right-3 lg:top-auto lg:bottom-[11rem] lg:left-10 lg:right-auto z-50 flex flex-col gap-2 lg:w-[300px] pointer-events-none [&>*]:pointer-events-auto max-lg:[&>*:not(:last-child)]:hidden lg:[&>*:nth-last-child(n+3)]:hidden">
       {visible.map((t) => (
         <ToastCard key={t.id} toast={t} onDismiss={onDismiss} />
       ))}

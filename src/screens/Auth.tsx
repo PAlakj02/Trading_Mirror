@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Button, Card } from '../components/ui';
-import { authErrorMessage, useAuth } from '../state/AuthContext';
+import { authErrorMessage, GUEST_MAX_COMPANIES, useAuth } from '../state/AuthContext';
 
 type Mode = 'login' | 'signup';
 
@@ -33,7 +33,7 @@ function Field({
 }
 
 export function Auth() {
-  const { signUp, logIn, resetPassword } = useAuth();
+  const { signUp, logIn, resetPassword, playAsGuest } = useAuth();
   const [mode, setMode] = useState<Mode>('login');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -83,7 +83,7 @@ export function Auth() {
   };
 
   return (
-    <div className="max-w-sm mx-auto py-20 px-6">
+    <div className="max-w-sm mx-auto py-10 sm:py-20 px-4 sm:px-6">
       <div className="text-center mb-6">
         <div className="text-3xl mb-2">🪞</div>
         <h1 className="font-display text-2xl font-extrabold tracking-tight mb-1">
@@ -147,6 +147,23 @@ export function Auth() {
           </button>
         )}
       </Card>
+
+      {/* Guest entry, no account needed for a quick taste of the game */}
+      <div className="flex items-center gap-3 my-5 text-xs text-muted">
+        <span className="flex-1 h-px bg-border" />
+        or
+        <span className="flex-1 h-px bg-border" />
+      </div>
+      <button
+        type="button"
+        onClick={playAsGuest}
+        className="w-full rounded-lg border-2 border-ink bg-[#c4f04d] text-ink font-bold py-3 shadow-[4px_4px_0_#111] active:translate-x-1 active:translate-y-1 active:shadow-none transition"
+      >
+        🎮 Play as guest
+      </button>
+      <p className="text-xs text-muted text-center mt-2 leading-relaxed">
+        Quick Round with up to {GUEST_MAX_COMPANIES} companies. Progress isn’t saved, log in to unlock longer seasons.
+      </p>
     </div>
   );
 }

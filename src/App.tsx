@@ -14,11 +14,11 @@ import { ReportSection } from './screens/ReportSection';
 import { ResumePrompt } from './screens/ResumePrompt';
 
 function PlaySection() {
-  const { user, authLoading } = useAuth();
+  const { user, authLoading, guest } = useAuth();
   const { state } = useGame();
 
   if (authLoading) return null;
-  if (!user) return <Auth />;
+  if (!user && !guest) return <Auth />;
 
   switch (state.screen) {
     case 'draft':
@@ -36,7 +36,7 @@ function PlaySection() {
 
 function AppShell() {
   const [section, setSection] = useState<Section>('home');
-  const { user, logOut } = useAuth();
+  const { user, logOut, guest, exitGuest } = useAuth();
   const { pendingResume, resumeSession, dismissResume } = useGame();
   useSmoothScroll();
 
@@ -51,9 +51,14 @@ function AppShell() {
         active={section}
         onNavigate={setSection}
         user={user}
+        guest={guest}
         onLogout={() => {
           logOut();
           setSection('home');
+        }}
+        onGuestLogin={() => {
+          exitGuest();
+          setSection('play');
         }}
       />
       <div key={section} className="anim-page-fade">

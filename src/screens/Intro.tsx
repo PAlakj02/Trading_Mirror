@@ -5,6 +5,7 @@ import type { SessionLengthId } from '../engine/types';
 import { useGame } from '../state/GameContext';
 import { Button, Card, Stepper } from '../components/ui';
 import { LogoIcon } from '../components/Logo';
+import { GUEST_MAX_COMPANIES, useAuth } from '../state/AuthContext';
 
 const PACE_ICON: Record<SessionLengthId, string> = { quick: '⚡', standard: '🎯', full: '🏆' };
 
@@ -16,7 +17,10 @@ const STEPS = [
 
 export function Intro() {
   const { dispatch } = useGame();
+  const { guest } = useAuth();
   const [sessionId, setSessionId] = useState<SessionLengthId | null>(null);
+  // Guests only get seasons that fit inside the guest company cap (the Quick Round).
+  const isLocked = (draftSize: number) => guest && draftSize > GUEST_MAX_COMPANIES;
   const [cashChoice, setCashChoice] = useState<number>(DEFAULT_STARTING_CASH);
   const [customCash, setCustomCash] = useState('');
 
@@ -32,18 +36,18 @@ export function Intro() {
 
   const begin = () => {
     const sessionLength = SESSION_LENGTHS.find((s) => s.id === sessionId);
-    if (!sessionLength) return;
+    if (!sessionLength || isLocked(sessionLength.draftSize)) return;
     dispatch({ type: 'BEGIN_SETUP', sessionLength, startingCash: effectiveCash });
   };
 
   return (
-    <div className="max-w-3xl xl:max-w-4xl mx-auto py-16 px-6">
+    <div className="max-w-3xl xl:max-w-4xl mx-auto py-10 sm:py-16 px-4 sm:px-6">
       {/* Hero */}
       <div className="text-center mb-8">
         <div className="inline-flex items-center justify-center w-20 h-20 rounded-xl bg-primary-dim mb-5">
           <LogoIcon size={40} />
         </div>
-        <h1 className="font-display text-5xl font-semibold tracking-tight mb-3">
+        <h1 className="font-display text-4xl sm:text-5xl font-semibold tracking-tight mb-3">
           Trade of <span className="text-primary italic">Mind</span>
         </h1>
         <p className="text-muted max-w-md mx-auto text-base leading-relaxed">
@@ -112,17 +116,33 @@ export function Intro() {
       {/* Session length */}
       <div className="mb-8">
         <div className="text-xs font-semibold uppercase tracking-wide text-muted mb-3">Pace</div>
+        {guest && (
+          <div className="mb-3 rounded-lg border-2 border-ink bg-[#c4f04d] px-3 py-2 text-xs font-semibold text-ink">
+            🎮 Guest mode: Quick Round with {GUEST_MAX_COMPANIES} companies. Log in to unlock longer seasons and save progress.
+          </div>
+        )}
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
           {SESSION_LENGTHS.map((sl) => {
             const selected = sessionId === sl.id;
+            const locked = isLocked(sl.draftSize);
             return (
               <button
                 key={sl.id}
-                onClick={() => setSessionId(sl.id)}
-                className={`text-left rounded-lg p-5 border-2 transition ${
-                  selected ? 'border-primary bg-primary-dim' : 'border-border bg-surface hover:border-primary/50'
+                onClick={() => !locked && setSessionId(sl.id)}
+                disabled={locked}
+                className={`relative text-left rounded-lg p-5 border-2 transition ${
+                  locked
+                    ? 'border-border bg-surface-2 opacity-60 cursor-not-allowed'
+                    : selected
+                      ? 'border-primary bg-primary-dim'
+                      : 'border-border bg-surface hover:border-primary/50'
                 }`}
               >
+                {locked && (
+                  <span className="absolute top-3 right-3 text-[10px] font-bold uppercase tracking-wide bg-ink text-white rounded-full px-2 py-0.5">
+                    🔒 Log in
+                  </span>
+                )}
                 <div className="text-2xl mb-2">{PACE_ICON[sl.id]}</div>
                 <div className="font-display font-bold text-lg">{sl.label}</div>
                 <div className="text-sm text-muted mt-1">{sl.minutesHint}</div>

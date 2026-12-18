@@ -173,7 +173,10 @@ h1, h2, h3, .font-display {
 .anim-blob-b { animation: blobDriftB 18s ease-in-out infinite; }
 .anim-draw-line { animation: drawIn 1.6s ease-out forwards; }
 .anim-marker-pulse { animation: markerPulse 1.8s ease-in-out infinite; transform-origin: center; }
-.anim-page-fade { animation: pageFadeIn 0.35s ease-out both; }
+/* `backwards`, not `both`: once finished, no transform may linger on this
+   wrapper or it becomes the containing block for every position:fixed child
+   (toasts, modals, sticky bars) and pins them to the page, not the viewport */
+.anim-page-fade { animation: pageFadeIn 0.35s ease-out backwards; }
 .anim-float-slow { animation: floatSlow 4s ease-in-out infinite; }
 
 @media (prefers-reduced-motion: reduce) {
@@ -253,4 +256,107 @@ h1, h2, h3, .font-display {
   text-transform: uppercase;
   padding: 4px 12px;
   display: inline-block;
+}
+
+/* ---------- Cyber Street theme (Play screen, branch play-ui/cyber-street) ----------
+   Neo-brutalist arcade look: thick ink borders, hard offset shadows, loud
+   lime / violet / pink accents. Scoped under .cyber so the rest of the site
+   keeps its editorial palette. */
+
+:root {
+  --cy-bg: #f2f0e9;
+  --cy-ink: #111111;
+  --cy-paper: #ffffff;
+  --cy-dark: #18191c;
+  --cy-muted: #5d5b55;
+  --cy-lime: #c4f04d;
+  --cy-lime-deep: #3f6b00;
+  --cy-violet: #6c3ce0;
+  --cy-violet-soft: #e6dcff;
+  --cy-pink: #ff5c8a;
+  --cy-orange: #ff9a3c;
+  --cy-yellow: #ffd84a;
+  --cy-cyan: #38d1f0;
+  --cy-up: #16a34a;
+  --cy-down: #e5383b;
+}
+
+.cyber {
+  background-color: var(--cy-bg);
+  background-image: radial-gradient(rgba(17, 17, 17, 0.07) 1px, transparent 1px);
+  background-size: 18px 18px;
+  color: var(--cy-ink);
+  font-family: "Space Grotesk", ui-sans-serif, system-ui, sans-serif;
+}
+.cyber h1, .cyber h2, .cyber h3, .cyber .font-display {
+  font-family: "Space Grotesk", ui-sans-serif, system-ui, sans-serif;
+}
+
+/* in the components layer so Tailwind utilities (bg-*, shadow-*) can override them */
+@layer components {
+.cy-card {
+  background: var(--cy-paper);
+  border: 2.5px solid var(--cy-ink);
+  box-shadow: 5px 5px 0 var(--cy-ink);
+}
+.cy-card-sm {
+  border: 2px solid var(--cy-ink);
+  box-shadow: 3px 3px 0 var(--cy-ink);
+}
+.cy-btn {
+  border: 2.5px solid var(--cy-ink);
+  box-shadow: 4px 4px 0 var(--cy-ink);
+  font-weight: 700;
+  transition: transform 0.08s ease-out, box-shadow 0.08s ease-out, filter 0.15s;
+}
+.cy-btn:not(:disabled):hover { filter: brightness(1.05); }
+.cy-btn:not(:disabled):active {
+  transform: translate(4px, 4px);
+  box-shadow: 0 0 0 var(--cy-ink);
+}
+.cy-btn:disabled { opacity: 0.45; cursor: not-allowed; }
+
+.cy-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  border: 2px solid var(--cy-ink);
+  font-weight: 700;
+  font-size: 11px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  padding: 2px 8px;
+  line-height: 1.4;
+  white-space: nowrap;
+}
+
+.cy-label {
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--cy-muted);
+}
+}
+
+.cy-scroll::-webkit-scrollbar { width: 6px; }
+.cy-scroll::-webkit-scrollbar-thumb { background: rgba(255, 255, 255, 0.25); }
+
+@keyframes cyBlink { 50% { opacity: 0; } }
+.cy-blink { animation: cyBlink 1s steps(1) infinite; }
+
+@keyframes cyNudge {
+  0%, 100% { transform: translateX(0); }
+  50% { transform: translateX(4px); }
+}
+.cy-nudge { animation: cyNudge 1.2s ease-in-out infinite; }
+
+@keyframes cyTicker {
+  from { transform: translateX(0); }
+  to { transform: translateX(-50%); }
+}
+.cy-ticker { animation: cyTicker 30s linear infinite; }
+
+@media (prefers-reduced-motion: reduce) {
+  .cy-blink, .cy-nudge, .cy-ticker { animation: none; }
 }

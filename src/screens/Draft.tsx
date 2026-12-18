@@ -2,21 +2,9 @@ import { pickDraftPool } from '../engine/simulation';
 import { useGame } from '../state/GameContext';
 import { Button, Card } from '../components/ui';
 import type { Sector } from '../engine/types';
+import { CompanyLogo } from '../components/CompanyLogo';
 
 const MISSION_BRIEF_POINTS = ['Calm', 'Hype', 'Crash', 'Recovery'];
-
-/** Some company brand colors (e.g. McDonald's yellow) are too light for white
- *  ticker text to stay readable on a white card, pick dark or light text
- *  by the swatch's own relative luminance instead of assuming white always works. */
-function readableBadgeText(hex: string): string {
-  const n = hex.replace('#', '');
-  const r = parseInt(n.slice(0, 2), 16) / 255;
-  const g = parseInt(n.slice(2, 4), 16) / 255;
-  const b = parseInt(n.slice(4, 6), 16) / 255;
-  const lin = (v: number) => (v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4));
-  const luminance = 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b);
-  return luminance > 0.55 ? '#1c1b18' : '#ffffff';
-}
 
 export function Draft() {
   const { state, dispatch } = useGame();
@@ -34,7 +22,7 @@ export function Draft() {
     .filter((c): c is (typeof pool)[number] => Boolean(c));
 
   return (
-    <div className="max-w-6xl 2xl:max-w-7xl mx-auto py-10 px-6">
+    <div className="max-w-6xl 2xl:max-w-7xl mx-auto py-6 sm:py-10 px-4 sm:px-6">
       <h1 className="font-display text-2xl font-bold mb-1">Assemble your squad</h1>
       <p className="text-muted mb-6">
         Pick {sessionLength.draftSize} real companies to build this round's tradable universe. Buy what you know.
@@ -65,12 +53,7 @@ export function Draft() {
                           ✓
                         </span>
                       )}
-                      <div
-                        className="w-8 h-8 rounded-lg ring-1 ring-inset ring-black/10 flex items-center justify-center text-xs font-bold mb-2"
-                        style={{ backgroundColor: c.color, color: readableBadgeText(c.color) }}
-                      >
-                        {c.ticker.slice(0, 2)}
-                      </div>
+                      <CompanyLogo company={c} size={40} className="rounded-lg ring-1 ring-inset ring-black/10 mb-2" />
                       <div className={`text-sm ${picked ? 'font-bold text-ink' : 'font-medium text-ink/80'}`}>{c.name}</div>
                       <div className="text-xs text-muted">{c.ticker}</div>
                     </button>
@@ -83,7 +66,7 @@ export function Draft() {
 
         {/* right: lineup + mission brief */}
         <div className="flex flex-col gap-4">
-          <Card className="sticky top-4">
+          <Card className="lg:sticky lg:top-20">
             <div className="text-xs font-semibold uppercase tracking-wide text-muted mb-3">
               Your Lineup &middot; {state.draftPicks.length}/{sessionLength.draftSize} Selected
             </div>
@@ -93,12 +76,7 @@ export function Draft() {
               <div className="flex flex-col gap-2 mb-2">
                 {pickedCompanies.map((c) => (
                   <div key={c.id} className="anim-fade-up flex items-center gap-2 bg-surface-2 rounded-lg px-3 py-2">
-                    <div
-                      className="w-6 h-6 rounded-md ring-1 ring-inset ring-black/10 flex items-center justify-center text-[10px] font-bold flex-none"
-                      style={{ backgroundColor: c.color, color: readableBadgeText(c.color) }}
-                    >
-                      {c.ticker.slice(0, 2)}
-                    </div>
+                    <CompanyLogo company={c} size={28} className="rounded-md ring-1 ring-inset ring-black/10" />
                     <span className="text-sm font-medium flex-1 truncate">{c.name}</span>
                     <button
                       onClick={() => dispatch({ type: 'TOGGLE_PICK', companyId: c.id })}
@@ -132,6 +110,20 @@ export function Draft() {
           </Card>
         </div>
       </div>
+
+      {/* phones: the lineup card sits below a long list, so keep the confirm action reachable */}
+      <div className="lg:hidden fixed bottom-0 inset-x-0 z-20 bg-surface/95 backdrop-blur border-t border-border px-4 py-3 flex items-center gap-3">
+        <div className="flex -space-x-2 flex-1 min-w-0">
+          {pickedCompanies.map((c) => (
+            <CompanyLogo key={c.id} company={c} size={32} className="rounded-full ring-2 ring-surface border border-border" />
+          ))}
+          {pickedCompanies.length === 0 && <span className="text-xs text-muted">Tap companies to draft them</span>}
+        </div>
+        <Button variant="primary" disabled={!canConfirm} onClick={() => dispatch({ type: 'CONFIRM_DRAFT' })} className="flex-none">
+          Start {state.draftPicks.length}/{sessionLength.draftSize} →
+        </Button>
+      </div>
+      <div className="lg:hidden h-16" />
     </div>
   );
 }
