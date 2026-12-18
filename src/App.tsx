@@ -1,7 +1,7 @@
-import { useState } from 'react';
+import { useLayoutEffect, useState } from 'react';
 import { AuthProvider, useAuth } from './state/AuthContext';
 import { GameProvider, useGame } from './state/GameContext';
-import { useSmoothScroll } from './hooks/useSmoothScroll';
+import { scrollToTop, useSmoothScroll } from './hooks/useSmoothScroll';
 import { TopNav, type Section } from './components/TopNav';
 import { Home } from './screens/Home';
 import { Learn } from './screens/Learn';
@@ -37,8 +37,15 @@ function PlaySection() {
 function AppShell() {
   const [section, setSection] = useState<Section>('home');
   const { user, logOut, guest, exitGuest } = useAuth();
-  const { pendingResume, resumeSession, dismissResume } = useGame();
+  const { state, pendingResume, resumeSession, dismissResume } = useGame();
   useSmoothScroll();
+
+  // Every page (Home/Learn/Play) and every Play step (setup, draft, briefing,
+  // game, report) opens from the top, not at the previous page's scroll depth.
+  // Layout effect so the jump happens before the new page is painted.
+  useLayoutEffect(() => {
+    scrollToTop();
+  }, [section, state.screen, user]);
 
   const handleResume = () => {
     resumeSession();
