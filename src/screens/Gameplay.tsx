@@ -7,6 +7,7 @@ import { computeObjectives, type Objective } from '../engine/objectives';
 import { computeLiveAchievements } from '../engine/liveAchievements';
 import { pickBehavioralPrompt, type BehavioralPrompt } from '../engine/behavioralPrompts';
 import { COMPANY_INFO } from '../engine/companyInfo';
+import { clockAt, clockShort, isHourly, sessionLengthLabel } from '../engine/marketClock';
 import { useGame } from '../state/GameContext';
 import { CountdownRing } from '../components/CountdownRing';
 import { CompanyLogo } from '../components/CompanyLogo';
@@ -60,9 +61,16 @@ interface LogEntry {
 const money = (n: number) => `$${Math.round(n).toLocaleString()}`;
 const signedMoney = (n: number) => `${n < 0 ? '−' : n > 0 ? '+' : ''}$${Math.abs(Math.round(n)).toLocaleString()}`;
 
+/** % move since the opening bell (the whole game is one trading session). */
 function dayChange(stock: Stock): number {
   const h = stock.priceHistory;
-  return h.length > 1 ? (h[h.length - 1] / h[h.length - 2] - 1) * 100 : 0;
+  return h.length > 1 ? (h[h.length - 1] / h[0] - 1) * 100 : 0;
+}
+
+/** Direction of the latest tick, drives the green/red price flash. */
+function lastMoveUp(stock: Stock): boolean {
+  const h = stock.priceHistory;
+  return h.length < 2 || h[h.length - 1] >= h[h.length - 2];
 }
 
 const card = 'bg-surface border border-border rounded-xl';
@@ -85,12 +93,13 @@ function PriceChart({ values, up, totalDays, halted }: { values: number[]; up: b
   // keep 7% breathing room top and bottom so edge labels never clip
   const y = (v: number) => 7 + (1 - (v - min) / range) * 86;
 
-  const points = empty ? [] : values.map((v, i) => [(i / (values.length - 1)) * 100, y(v)] as const);
+  const slots = Math.max(totalDays, values.length - 1);
+  const points = empty ? [] : values.map((v, i) => [(i / slots) * 100, y(v)] as const);
   const line = points.map(([px, py]) => `${px},${py}`).join(' ');
   const color = up ? 'var(--color-good)' : 'var(--color-bad)';
 
   // x axis: one label per day, thinned out on long seasons
-  const xCount = empty ? totalDays + 1 : values.length;
+  const xCount = slots + 1;
   const step = Math.max(1, Math.ceil(xCount / 8));
   const xLabels = Array.from({ length: xCount }, (_, i) => i).filter((i) => i % step === 0 || i === xCount - 1);
 
@@ -110,7 +119,7 @@ function PriceChart({ values, up, totalDays, halted }: { values: number[]; up: b
           ))}
           {!empty && (
             <>
-              <polygon points={`0,100 ${line} 100,100`} fill={color} fillOpacity={0.07} />
+              <polygon points={`0,100 ${line} ${points.length ? points[points.length - 1][0] : 100},100`} fill={color} fillOpacity={0.07} />
               <polyline points={line} fill="none" stroke={color} strokeWidth={2} strokeLinejoin="round" strokeLinecap="round" vectorEffect="non-scaling-stroke" />
             </>
           )}
@@ -143,7 +152,7 @@ function PriceChart({ values, up, totalDays, halted }: { values: number[]; up: b
             }`}
             style={{ left: `${(i / Math.max(1, xCount - 1)) * 100}%` }}
           >
-            {i === 0 ? 'Start' : `Day ${i}`}
+            {i === 0 || i === xCount - 1 || totalDays > 7 ? clockAt(i, totalDays) : clockShort(i, totalDays)}
           </span>
         ))}
       </div>
@@ -153,7 +162,7 @@ function PriceChart({ values, up, totalDays, halted }: { values: number[]; up: b
 
 function DaySegments({ turn, total }: { turn: number; total: number }) {
   return (
-    <div className="flex gap-1 w-full" aria-label={`Day ${turn} of ${total}`}>
+    <div className="flex gap-1 w-full" aria-label={`${clockAt(turn, total)}, step ${turn} of ${total}`}>
       {Array.from({ length: total }, (_, i) => (
         <span
           key={i}
@@ -229,8 +238,8 @@ function Hud({
     <div className={`${card} flex-none px-3 py-2.5 sm:px-5 sm:py-3`}>
       {/* desktop: one row, Day | Cash | Portfolio | Return | controls */}
       <div className="hidden lg:flex items-center gap-6">
-        <div className="flex items-center gap-4 min-w-[260px] flex-[1.4]">
-          {stat('Day', <>{game.turn}/{total}</>, `turn-${game.turn}`)}
+        <div className="flex items-center gap-4 min-w-[300px] flex-[1.5]">
+          {stat('Market time', clockAt(game.turn, total), `turn-${game.turn}`, 'whitespace-nowrap')}
           <div className="flex-1 pt-4">
             <DaySegments turn={game.turn} total={total} />
           </div>
@@ -258,8 +267,7 @@ function Hud({
       <div className="lg:hidden flex flex-col gap-2">
         <div className="flex items-center gap-3">
           <span className={`text-xs font-semibold whitespace-nowrap ${num}`}>
-            <span className="text-muted uppercase tracking-[0.08em] mr-1">Day</span>
-            {game.turn}/{total}
+            {clockAt(game.turn, total)}
           </span>
           <div className="flex-1">
             <DaySegments turn={game.turn} total={total} />
@@ -377,7 +385,9 @@ function CompanyPanel({
   onSell,
   disabled,
   halted,
+  className = '',
 }: {
+  className?: string;
   game: GameState;
   index: number;
   direction: 1 | -1;
@@ -393,6 +403,7 @@ function CompanyPanel({
   const info = COMPANY_INFO[company.id];
   const chg = dayChange(stock);
   const up = chg >= 0;
+  const tickUp = lastMoveUp(stock);
   const posPnl = stock.qty > 0 ? (stock.price - stock.avgCost) * stock.qty : null;
 
   const handleDragEnd = (_: unknown, i: PanInfo) => {
@@ -401,7 +412,7 @@ function CompanyPanel({
   };
 
   return (
-    <div className={`${card} min-h-0 flex flex-col overflow-hidden p-3 sm:p-5`}>
+    <div className={`${card} min-h-0 flex flex-col overflow-hidden p-3 sm:p-5 ${className}`}>
       {/* company tabs */}
       <div className="flex-none flex gap-2 overflow-x-auto pb-1 -mx-1 px-1">
         {game.stocks.map((s, i) => {
@@ -446,7 +457,7 @@ function CompanyPanel({
             {/* name + price */}
             <div className="flex-none flex items-end justify-between gap-3">
               <div className="min-w-0">
-                <div className="text-xs sm:text-sm text-muted">
+                <div className="text-xs sm:text-sm text-muted max-lg:[@media(max-height:700px)]:hidden">
                   {company.ticker} · {SECTOR_NAME[company.sector]}
                 </div>
                 <h2 className="font-heading font-bold text-2xl sm:text-4xl leading-tight truncate">{company.name}</h2>
@@ -454,7 +465,7 @@ function CompanyPanel({
               <div className="flex items-baseline gap-2 sm:gap-4 flex-none">
                 <span
                   key={`px-${company.id}-${game.turn}`}
-                  className={`font-heading font-bold text-2xl sm:text-4xl leading-none rounded px-1 ${num} ${game.turn > 0 ? (up ? 'anim-flash-good' : 'anim-flash-bad') : ''}`}
+                  className={`font-heading font-bold text-2xl sm:text-4xl leading-none rounded px-1 ${num} ${game.turn > 0 ? (tickUp ? 'anim-flash-good' : 'anim-flash-bad') : ''}`}
                 >
                   ${stock.price.toFixed(2)}
                 </span>
@@ -504,13 +515,14 @@ function CompanyPanel({
 
 function NextDayButton({ game, disabled, onNext }: { game: GameState; disabled: boolean; onNext: () => void }) {
   const isStart = game.turn === 0;
-  const isLast = game.turn === game.sessionLength.turns - 1;
-  const title = isStart ? 'Start simulation' : isLast ? 'Finish season' : `Next day`;
+  const total = game.sessionLength.turns;
+  const isLast = game.turn === total - 1;
+  const title = isStart ? 'Start simulation' : isLast ? 'Close the market' : isHourly(total) ? 'Next hour' : 'Next update';
   const sub = isStart
-    ? `${game.sessionLength.turns} days · ${money(game.startingCash)} virtual cash`
+    ? `${sessionLengthLabel(total)} · ${money(game.startingCash)} virtual cash`
     : isLast
-      ? 'Close the market and see your results'
-      : `Advance to day ${game.turn + 1} of ${game.sessionLength.turns}`;
+      ? 'Ring the 4:00 PM closing bell and see your results'
+      : `Advance the clock to ${clockAt(game.turn + 1, total)}`;
   return (
     <button
       onClick={onNext}
@@ -521,7 +533,7 @@ function NextDayButton({ game, disabled, onNext }: { game: GameState; disabled: 
         {title}
         <span className="transition-transform group-hover:translate-x-1">→</span>
       </span>
-      <span className={`block text-xs sm:text-sm text-white/80 mt-0.5 ${num}`}>{sub}</span>
+      <span className={`block text-xs sm:text-sm text-white/80 mt-0.5 max-lg:[@media(max-height:700px)]:hidden ${num}`}>{sub}</span>
     </button>
   );
 }
@@ -532,7 +544,11 @@ function MarketPulse({
   mission,
   newsStorm,
   hypeOn,
+  className = 'shrink-0',
+  full = false,
 }: {
+  className?: string;
+  full?: boolean;
   game: GameState;
   regime: Regime;
   mission: { emoji: string; title: string; narrative: string[] };
@@ -541,16 +557,20 @@ function MarketPulse({
 }) {
   const vol = VOL_CHIP[game.volState];
   return (
-    <div className={`${card} shrink-0 px-4 py-3`}>
+    <div className={`${card} ${className} px-4 py-3`}>
       <h3 className="font-heading font-bold text-lg">Market pulse</h3>
       <div key={`m-${regime}`} className="anim-fade-up flex items-center gap-2 mt-0.5">
         <span className="text-xl">{mission.emoji}</span>
-        <span className="font-heading font-bold text-xl leading-tight truncate">{mission.title.replace('Mission: ', '')}</span>
+        <span className={`font-heading font-bold text-xl leading-tight ${full ? '' : 'truncate'}`}>{mission.title.replace('Mission: ', '')}</span>
         <span className={`ml-auto flex-none rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${vol.cls}`}>{vol.label}</span>
       </div>
-      <p className="text-xs sm:text-sm text-ink/75 leading-snug mt-1 line-clamp-2 [@media(max-height:760px)]:hidden">
-        {mission.narrative[0]} {mission.narrative[mission.narrative.length - 1]}
-      </p>
+      {full ? (
+        <p className="text-sm text-ink/75 leading-snug mt-1.5">{mission.narrative.join(' ')}</p>
+      ) : (
+        <p className="text-xs sm:text-sm text-ink/75 leading-snug mt-1 line-clamp-2 lg:[@media(max-height:760px)]:hidden">
+          {mission.narrative[0]} {mission.narrative[mission.narrative.length - 1]}
+        </p>
+      )}
       <div className="mt-2 pt-2 border-t border-border text-sm flex flex-wrap items-center gap-x-3 gap-y-1">
         <span>
           <span className="font-semibold text-good">Focus:</span> {FOCUS[regime]}
@@ -562,9 +582,19 @@ function MarketPulse({
   );
 }
 
-function Watchlist({ game, activeIndex, onSelect }: { game: GameState; activeIndex: number; onSelect: (i: number) => void }) {
+function Watchlist({
+  game,
+  activeIndex,
+  onSelect,
+  className = 'shrink min-h-[110px]',
+}: {
+  game: GameState;
+  activeIndex: number;
+  onSelect: (i: number) => void;
+  className?: string;
+}) {
   return (
-    <div className={`${card} shrink min-h-[110px] px-4 py-3 flex flex-col overflow-hidden`}>
+    <div className={`${card} ${className} px-4 py-3 flex flex-col overflow-hidden`}>
       <div className="flex-none flex items-baseline justify-between mb-1">
         <h3 className="font-heading font-bold text-lg">Watchlist</h3>
         <span className="text-xs text-muted">{game.stocks.filter((s) => s.qty > 0).length} owned</span>
@@ -600,14 +630,14 @@ function Watchlist({ game, activeIndex, onSelect }: { game: GameState; activeInd
   );
 }
 
-function StreetFeed({ log }: { log: LogEntry[] }) {
+function StreetFeed({ log, total, className = '' }: { log: LogEntry[]; total: number; className?: string }) {
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (ref.current) ref.current.scrollTop = ref.current.scrollHeight;
   }, [log.length]);
 
   return (
-    <div className={`${card} flex-1 min-h-[90px] [@media(max-height:760px)]:hidden px-4 py-3 flex flex-col overflow-hidden`}>
+    <div className={`${card} ${className} px-4 py-3 flex flex-col overflow-hidden`}>
       <div className="flex-none flex items-center gap-2 mb-1">
         <span className="w-2 h-2 rounded-full bg-bad anim-halt-pulse" />
         <h3 className="font-heading font-bold text-lg">Street feed</h3>
@@ -617,7 +647,7 @@ function StreetFeed({ log }: { log: LogEntry[] }) {
         {log.length === 0 && <p className="text-muted">Headlines appear when the market opens.</p>}
         {log.map((e) => (
           <p key={e.id} className="anim-fade-up">
-            <span className={`text-[11px] text-muted mr-1.5 ${num}`}>D{e.turn}</span>
+            <span className={`text-[11px] text-muted mr-1.5 whitespace-nowrap ${num}`}>{clockAt(e.turn, total)}</span>
             <span className={e.kind === 'trade' ? 'text-ink' : 'text-ink/80'}>{e.message.replace(/^BREAKING\n/, '').split('\n').join(' ')}</span>
           </p>
         ))}
@@ -784,15 +814,48 @@ function DecisionCard({ prompt, onChoose, compact }: { prompt: BehavioralPrompt;
   );
 }
 
-// ---------- screen ----------
+// ---------- phones: same panels as the desktop rail, one tab at a time ----------
+
+type MobileTab = 'trade' | 'market' | 'feed';
+
+function MobileTabs({ tab, onChange, feedUnread }: { tab: MobileTab; onChange: (t: MobileTab) => void; feedUnread: number }) {
+  const tabs: { id: MobileTab; label: string }[] = [
+    { id: 'trade', label: 'Trade' },
+    { id: 'market', label: 'Market & watchlist' },
+    { id: 'feed', label: 'Feed' },
+  ];
+  return (
+    <div className="lg:hidden flex-none grid grid-cols-[1fr_1.6fr_1fr] gap-1 rounded-xl border border-border bg-surface p-1" role="tablist">
+      {tabs.map((t) => (
+        <button
+          key={t.id}
+          role="tab"
+          aria-selected={tab === t.id}
+          onClick={() => onChange(t.id)}
+          className={`relative rounded-lg py-1.5 text-xs sm:text-sm font-semibold transition-colors ${
+            tab === t.id ? 'bg-primary text-white' : 'text-muted hover:text-ink hover:bg-surface-2/60'
+          }`}
+        >
+          {t.label}
+          {t.id === 'feed' && feedUnread > 0 && tab !== 'feed' && (
+            <span className={`absolute -top-1 -right-0.5 min-w-4 h-4 px-1 rounded-full bg-bad text-white text-[10px] leading-4 ${num}`}>{feedUnread}</span>
+          )}
+        </button>
+      ))}
+    </div>
+  );
+}
 
 // ---------- screen ----------
+
 
 export function Gameplay() {
   const { state, dispatch } = useGame();
   const [selectedIndex, setSelectedIndex] = useState(0);
   const [direction, setDirection] = useState<1 | -1>(1);
   const [questsOpen, setQuestsOpen] = useState(false);
+  const [mobileTab, setMobileTab] = useState<MobileTab>('trade');
+  const [feedSeen, setFeedSeen] = useState(0);
   const [news, setNews] = useState<NewsItem[]>([]);
   const [log, setLog] = useState<LogEntry[]>([]);
   const [activePrompt, setActivePrompt] = useState<BehavioralPrompt | null>(null);
@@ -1025,6 +1088,13 @@ export function Gameplay() {
 
   const nextDay = () => dispatch({ type: 'NEXT_TURN' });
 
+  const total = game.sessionLength.turns;
+  const changeTab = (t: MobileTab) => {
+    setMobileTab(t);
+    if (t === 'feed') setFeedSeen(log.length);
+  };
+  const feedUnread = mobileTab === 'feed' ? 0 : Math.max(0, log.length - feedSeen);
+
   return (
     <div className="bg-bg h-[calc(100dvh-4rem-1px)] overflow-hidden flex flex-col gap-2 sm:gap-3 p-2 sm:p-3 lg:p-4">
       {countdownActive && <CountdownRing seconds={mechanic.type === 'countdown' ? mechanic.params.seconds : 8} onDone={() => setCountdownActive(false)} />}
@@ -1032,6 +1102,7 @@ export function Gameplay() {
 
       <div className="flex-1 min-h-0 grid grid-rows-[minmax(0,1fr)] lg:grid-cols-[minmax(0,1fr)_340px] xl:grid-cols-[minmax(0,1fr)_380px] gap-2 sm:gap-3">
         <CompanyPanel
+          className={mobileTab === 'trade' ? '' : 'max-lg:hidden'}
           game={game}
           index={safeIndex}
           direction={direction}
@@ -1043,7 +1114,28 @@ export function Gameplay() {
           halted={halted}
         />
 
-        {/* right rail, top to bottom: start / next day, market pulse, watchlist (or gut check), street feed */}
+        {/* phones / tablets: the desktop rail's panels, one tab at a time */}
+        {mobileTab !== 'trade' && (
+          <div className="lg:hidden min-h-0 flex flex-col gap-2 anim-fade-up">
+            {mobileTab === 'market' && (
+              <MarketPulse game={game} regime={regime} mission={mission} newsStorm={inNewsStormWindow} hypeOn={hypeOn} className="flex-none" full />
+            )}
+            {mobileTab === 'market' && (
+              <Watchlist
+                game={game}
+                activeIndex={safeIndex}
+                onSelect={(i) => {
+                  selectIndex(i);
+                  changeTab('trade');
+                }}
+                className="flex-1 min-h-0"
+              />
+            )}
+            {mobileTab === 'feed' && <StreetFeed log={log} total={total} className="flex-1 min-h-0" />}
+          </div>
+        )}
+
+        {/* right rail, top to bottom: start / next hour, market pulse, watchlist (or gut check), street feed */}
         <aside className="hidden lg:flex flex-col gap-3 min-h-0 overflow-hidden">
           <NextDayButton game={game} disabled={nextDisabled} onNext={nextDay} />
           <MarketPulse game={game} regime={regime} mission={mission} newsStorm={inNewsStormWindow} hypeOn={hypeOn} />
@@ -1052,11 +1144,13 @@ export function Gameplay() {
           ) : (
             <Watchlist game={game} activeIndex={safeIndex} onSelect={selectIndex} />
           )}
-          <StreetFeed log={log} />
+          <StreetFeed log={log} total={total} className="flex-1 min-h-[90px] [@media(max-height:760px)]:hidden" />
         </aside>
       </div>
 
-      {/* phones / tablets: start / next day (or a gut check) under the card */}
+      <MobileTabs tab={mobileTab} onChange={changeTab} feedUnread={feedUnread} />
+
+      {/* phones / tablets: start / next hour (or a gut check) under the tabs */}
       <div className="lg:hidden flex-none">
         {showPrompt && activePrompt ? (
           <DecisionCard prompt={activePrompt} onChoose={dismissPrompt} compact />

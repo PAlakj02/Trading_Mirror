@@ -43,7 +43,7 @@ export function renderShareCard(data: ShareCardData): HTMLCanvasElement {
   ctx.fillText('Trade of Mind', 60, 90);
   ctx.font = '500 20px "Josefin Sans", sans-serif';
   ctx.fillStyle = '#6e6a5e';
-  ctx.fillText(`Season report · ${data.tradeCount} trades over ${data.turns} days`, 60, 122);
+  ctx.fillText(`Season report · ${data.tradeCount} trades · market hours 9:30 AM – 4:00 PM`, 60, 122);
 
   // badge card
   ctx.fillStyle = '#ffffff';

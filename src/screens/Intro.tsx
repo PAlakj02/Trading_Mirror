@@ -6,6 +6,7 @@ import { useGame } from '../state/GameContext';
 import { Button, Card, Stepper } from '../components/ui';
 import { LogoIcon } from '../components/Logo';
 import { GUEST_MAX_COMPANIES, useAuth } from '../state/AuthContext';
+import { sessionLengthLabel } from '../engine/marketClock';
 
 const PACE_ICON: Record<SessionLengthId, string> = { quick: '⚡', standard: '🎯', full: '🏆' };
 
@@ -147,7 +148,7 @@ export function Intro() {
                 <div className="font-display font-bold text-lg">{sl.label}</div>
                 <div className="text-sm text-muted mt-1">{sl.minutesHint}</div>
                 <div className="text-xs text-muted mt-3">
-                  {sl.turns} days &middot; {sl.draftSize} stocks
+                  {sessionLengthLabel(sl.turns)} &middot; {sl.draftSize} stocks
                 </div>
               </button>
             );

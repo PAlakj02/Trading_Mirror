@@ -4,13 +4,14 @@ import { REGIME_LABEL } from '../engine/regimes';
 import { useGame } from '../state/GameContext';
 import { Button, Card, ScoreBand, ScoreBar, ScoreColor } from '../components/ui';
 import type { Regime, Trade } from '../engine/types';
+import { clockAt } from '../engine/marketClock';
 
 // One-sentence, rule-based explanation of *how* each score is derived --
 // purely a documentation layer over scoring.ts's existing math, written fresh
 // for this page and not read by the engine.
 const METHODOLOGY: Record<BiasKey, string> = {
   panicSelling: 'Measures what share of your sells landed inside the crash window versus what would be expected if selling were spread evenly across the season.',
-  fomo: 'Checks how often a buy came right after a stock had already run up 8%+ over the previous few days.',
+  fomo: 'Checks how often a buy came right after a stock had already run up 8%+ over the previous few hours.',
   lossAversion: 'Compares how long you held losing positions versus winning ones before closing them.',
   sunkCost: 'Tracks how often you added to a position that was already down 15%+ from your average cost.',
   overconfidence: 'Compares your trading frequency during calm conditions against your frequency during the hype window.',
@@ -109,7 +110,7 @@ export function DetailedAnalysis({ onBack }: { onBack: () => void }) {
       day: crashSeg.fromTurn,
       order: -2,
       kind: 'marker',
-      marker: { icon: '⛔', label: `Trading halted through Day ${haltEnd}`, tone: 'crash' },
+      marker: { icon: '⛔', label: `Trading halted until ${clockAt(haltEnd + 1, game.sessionLength.turns)}`, tone: 'crash' },
     });
   }
   rows.sort((a, b) => a.day - b.day || a.order - b.order);
@@ -188,7 +189,7 @@ export function DetailedAnalysis({ onBack }: { onBack: () => void }) {
                     <div key={`m-${i}`} className={`flex items-center gap-2.5 text-sm py-2 px-2 rounded-lg my-1 ${tone.bg}`}>
                       <span className="text-base leading-none">{row.marker.icon}</span>
                       <span className={`font-semibold ${tone.text}`}>{row.marker.label}</span>
-                      <span className="text-xs text-muted ml-auto flex-none">Day {row.day}</span>
+                      <span className="text-xs text-muted ml-auto flex-none">{clockAt(row.day, game.sessionLength.turns)}</span>
                     </div>
                   );
                 }
@@ -204,7 +205,7 @@ export function DetailedAnalysis({ onBack }: { onBack: () => void }) {
                     </span>
                     <span className="flex items-center gap-2 flex-none">
                       <span className={`text-[10px] font-semibold uppercase rounded-full px-2 py-0.5 ${tone.bg} ${tone.text}`}>{REGIME_LABEL[t.regimeAtTrade]}</span>
-                      <span className="text-xs text-muted">Day {row.day}</span>
+                      <span className="text-xs text-muted">{clockAt(row.day, game.sessionLength.turns)}</span>
                     </span>
                   </div>
                 );
@@ -234,7 +235,7 @@ export function DetailedAnalysis({ onBack }: { onBack: () => void }) {
                       <span className="w-16 h-1.5 rounded-full bg-surface-2 overflow-hidden">
                         <span className="block h-full bg-primary rounded-full" style={{ width: `${c.confidence}%` }} />
                       </span>
-                      <span className="text-xs text-muted w-16 text-right">Day {c.turn}</span>
+                      <span className="text-xs text-muted w-16 text-right">{clockAt(c.turn, game.sessionLength.turns)}</span>
                     </span>
                   </div>
                 );

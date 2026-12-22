@@ -17,7 +17,7 @@ export function PauseOverlay() {
             <div className="text-3xl mb-2">⏸️</div>
             <h3 className="font-display font-extrabold text-lg mb-1">Game Paused</h3>
             <p className="text-xs text-muted mb-6">
-              The day is frozen. Nothing moves until you hit Resume. Take your time reading the news.
+              The market clock is frozen. Nothing moves until you hit Resume. Take your time reading the news.
             </p>
             <div className="flex flex-col gap-2">
               <Button variant="primary" className="w-full" onClick={() => dispatch({ type: 'SET_PAUSED', paused: false })}>

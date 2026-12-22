@@ -34,7 +34,7 @@ function HoverScale({ children, className = '' }: { children: React.ReactNode; c
 const WHAT_YOU_DO: string[] = [
   'Simulate real market situations: calm, hype, a crash, and a recovery',
   'Make trading decisions with real, familiar companies',
-  'Track your portfolio and reactions turn by turn',
+  'Track your portfolio and reactions hour by hour',
   'Discover your own behavioral biases in a personal report',
 ];
 

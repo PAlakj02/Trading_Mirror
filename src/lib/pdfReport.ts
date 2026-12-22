@@ -5,13 +5,14 @@ import { LEARN_TOPICS } from '../content/learnTopics';
 
 export interface PdfReportData {
   badge: ArchetypeBadge;
-  days: number;
+  /** e.g. "one trading session (9:30 AM – 4:00 PM)" */
+  sessionLabel: string;
   tradeCount: number;
   finalValue: number;
   portfolioReturnPct: number;
   marketReturnPct: number;
   scores: { key: BiasKey; label: string; icon: string; value: number | null }[];
-  trades: { day: number; side: 'buy' | 'sell'; qty: number; ticker: string; price: number }[];
+  trades: { time: string; side: 'buy' | 'sell'; qty: number; ticker: string; price: number }[];
 }
 
 const MARGIN = 48;
@@ -69,7 +70,7 @@ export function buildReportPdf(data: PdfReportData): jsPDF {
   doc.setTextColor(47, 90, 130);
   doc.text('Trade of Mind', MARGIN, cursor.y);
   cursor.y += 26;
-  paragraph(doc, cursor, `Behavior report, ${data.tradeCount} trades over ${data.days} days. This report is about how you played, not how much you made.`);
+  paragraph(doc, cursor, `Behavior report, ${data.tradeCount} trades in ${data.sessionLabel}. This report is about how you played, not how much you made.`);
   divider(doc, cursor);
 
   // Trading personality
@@ -112,7 +113,7 @@ export function buildReportPdf(data: PdfReportData): jsPDF {
       doc.setFontSize(9.5);
       doc.setTextColor(110, 106, 94);
       const verb = t.side === 'buy' ? 'Bought' : 'Sold';
-      doc.text(`Day ${t.day}, ${verb} ${t.qty} sh of ${t.ticker} @ $${t.price.toFixed(2)}`, MARGIN, cursor.y);
+      doc.text(`${t.time}, ${verb} ${t.qty} sh of ${t.ticker} @ $${t.price.toFixed(2)}`, MARGIN, cursor.y);
       cursor.y += 13;
     });
   }

@@ -14,6 +14,7 @@ import { Button, Card, ScoreBand, ScoreBar, ScoreColor } from '../components/ui'
 import { RadarChart } from '../components/RadarChart';
 import { downloadShareCard } from '../lib/shareCard';
 import { downloadReportPdf } from '../lib/pdfReport';
+import { clockAt, SESSION_HOURS_LABEL } from '../engine/marketClock';
 
 function Reveal({ index, children, className = '' }: { index: number; children: ReactNode; className?: string }) {
   return (
@@ -76,7 +77,7 @@ export function Report({ onViewDetailed }: { onViewDetailed: () => void }) {
   const downloadPdf = () => {
     downloadReportPdf({
       badge,
-      days: game.sessionLength.turns,
+      sessionLabel: `one trading session (${SESSION_HOURS_LABEL})`,
       tradeCount: summary.tradeCount,
       finalValue: summary.finalValue,
       portfolioReturnPct: summary.portfolioReturn * 100,
@@ -88,7 +89,7 @@ export function Report({ onViewDetailed }: { onViewDetailed: () => void }) {
         value: v,
       })),
       trades: game.trades.map((t) => ({
-        day: t.turn,
+        time: clockAt(t.turn, game.sessionLength.turns),
         side: t.side,
         qty: t.qty,
         ticker: game.stocks.find((s) => s.company.id === t.stockId)?.company.ticker ?? t.stockId,
@@ -102,7 +103,7 @@ export function Report({ onViewDetailed }: { onViewDetailed: () => void }) {
       <Reveal index={0}>
         <h1 className="font-display text-2xl font-semibold mb-1">Your Behavior Report</h1>
         <p className="text-muted mb-6">
-          {summary.tradeCount} trades over {game.sessionLength.turns} days. This report is about how you played, not how much you made.
+          {summary.tradeCount} trades in one trading session, {SESSION_HOURS_LABEL}. This report is about how you played, not how much you made.
         </p>
       </Reveal>
 

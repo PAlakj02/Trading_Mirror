@@ -333,9 +333,9 @@ export const SCENARIOS: ScenarioDef[] = [
       },
     },
     newsFlavor: [
-      'BREAKING\n{company} spikes on a "relief rally" that fades within days.',
+      'BREAKING\n{company} spikes on a "relief rally" that fades within hours.',
       'Whiplash continues for {company}. Another sharp drop follows the latest fake recovery.',
-      'Analysts call {company} "un-tradeable" this week after a third violent reversal.',
+      'Analysts call {company} "un-tradeable" today after a third violent reversal.',
     ],
     mechanic: { type: 'newsStorm', duringRegime: 'bottom', params: { densityMultiplier: 2.5 } },
   },
