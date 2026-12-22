@@ -1,23 +1,23 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion, type PanInfo } from 'framer-motion';
-import { REGIME_LABEL, regimeForTurn } from '../engine/regimes';
+import { regimeForTurn } from '../engine/regimes';
 import { MISSION_COPY } from '../engine/missionCopy';
 import { isTradingHalted, portfolioValue } from '../engine/simulation';
 import { computeObjectives, type Objective } from '../engine/objectives';
 import { computeLiveAchievements } from '../engine/liveAchievements';
 import { pickBehavioralPrompt, type BehavioralPrompt } from '../engine/behavioralPrompts';
-import { COMPANY_INFO, SECTOR_STYLE } from '../engine/companyInfo';
+import { COMPANY_INFO } from '../engine/companyInfo';
 import { useGame } from '../state/GameContext';
 import { CountdownRing } from '../components/CountdownRing';
 import { CompanyLogo } from '../components/CompanyLogo';
 import { CheckInModal } from './CheckInModal';
 import { PauseOverlay } from './PauseOverlay';
-import type { GameState, Regime, Stock } from '../engine/types';
+import type { GameState, Regime, Sector, Stock } from '../engine/types';
 
-// Cyber Street Play screen: everything (money, win/lose, company intel,
-// trading, news feed, next day) lives in ONE viewport-sized window, no page
-// scroll on desktop or phones. Companies are browsed like news stories:
-// swipe / arrow through them one card at a time.
+// Minimal Play screen (branch play-ui/minimal): the one-window layout from the
+// gamified version, restyled in the site's original editorial palette with a
+// clear hierarchy -- the HUD numbers, the company + price, Buy/Sell and the
+// Start / Next day button are the loud elements; everything else is quiet.
 
 const HYPE_LINES = [
   "Someone just turned $500 into $5,000 overnight. Are you missing this?",
@@ -25,29 +25,28 @@ const HYPE_LINES = [
   "It's up again. It's always up. Why would you sell?",
 ];
 
-const OBJECTIVE_SLUG: Record<Regime, string> = {
-  calm: 'BUILD_POSITION',
-  euphoria: 'STAY_DISCIPLINED',
-  crash: 'PROTECT_CAPITAL',
-  bottom: 'AVOID_WHIPSAW',
-  recovery: 'HOLD_CONVICTION',
-  rally: 'SECURE_GAINS',
+const FOCUS: Record<Regime, string> = {
+  calm: 'Build a position',
+  euphoria: 'Stay disciplined',
+  crash: 'Protect your capital',
+  bottom: 'Avoid getting whipsawed',
+  recovery: 'Hold your conviction',
+  rally: 'Secure your gains',
 };
 
-const VOL_LABEL: Record<GameState['volState'], string> = { Calm: 'LOW', Normal: 'NORMAL', Turbulent: 'HIGH' };
-const VOL_BG: Record<GameState['volState'], string> = {
-  Calm: 'var(--cy-lime)',
-  Normal: 'var(--cy-yellow)',
-  Turbulent: 'var(--cy-pink)',
+const VOL_CHIP: Record<GameState['volState'], { label: string; cls: string }> = {
+  Calm: { label: 'Low volatility', cls: 'bg-good-dim text-good' },
+  Normal: { label: 'Normal volatility', cls: 'bg-warn-dim text-warn' },
+  Turbulent: { label: 'High volatility', cls: 'bg-bad-dim text-bad' },
 };
 
-const REGIME_BG: Record<Regime, string> = {
-  calm: 'var(--cy-cyan)',
-  euphoria: 'var(--cy-yellow)',
-  crash: 'var(--cy-pink)',
-  bottom: 'var(--cy-orange)',
-  recovery: 'var(--cy-lime)',
-  rally: 'var(--cy-lime)',
+const SECTOR_NAME: Record<Sector, string> = {
+  Tech: 'Technology',
+  Retail: 'Retail',
+  'Food & Bev': 'Food & Beverage',
+  Auto: 'Auto',
+  Entertainment: 'Entertainment',
+  Finance: 'Finance',
 };
 
 interface LogEntry {
@@ -58,87 +57,116 @@ interface LogEntry {
   kind: 'trade' | 'news' | 'earnings' | 'regime';
 }
 
-const FEED_COLOR: Record<LogEntry['kind'], string> = {
-  trade: 'var(--cy-lime)',
-  news: 'var(--cy-cyan)',
-  earnings: 'var(--cy-yellow)',
-  regime: 'var(--cy-pink)',
-};
-
 const money = (n: number) => `$${Math.round(n).toLocaleString()}`;
-const signedMoney = (n: number) => `${n >= 0 ? '+' : '−'}$${Math.abs(Math.round(n)).toLocaleString()}`;
+const signedMoney = (n: number) => `${n < 0 ? '−' : n > 0 ? '+' : ''}$${Math.abs(Math.round(n)).toLocaleString()}`;
 
 function dayChange(stock: Stock): number {
   const h = stock.priceHistory;
   return h.length > 1 ? (h[h.length - 1] / h[h.length - 2] - 1) * 100 : 0;
 }
 
-// ---------- small building blocks ----------
+const card = 'bg-surface border border-border rounded-xl';
+const num = 'lining-nums tabular-nums';
 
-/** Responsive line chart that fills its parent box (no fixed pixel height). */
-function FlexChart({ values, up }: { values: number[]; up: boolean }) {
-  const color = up ? 'var(--cy-up)' : 'var(--cy-down)';
-  if (values.length < 2) {
-    return (
-      <div className="w-full h-full flex items-center justify-center cy-label text-center px-4">
-        Chart fills in once the market opens. Hit Start Trading!
-      </div>
-    );
-  }
-  const min = Math.min(...values);
-  const max = Math.max(...values);
-  const range = max - min || 1;
-  const pad = 8;
-  const coords = values.map((v, i) => [(i / (values.length - 1)) * 100, pad + (100 - pad * 2) * (1 - (v - min) / range)] as const);
-  const line = coords.map(([x, y]) => `${x},${y}`).join(' ');
-  const area = `0,100 ${line} 100,100`;
-  const [lx, ly] = coords[coords.length - 1];
+// ---------- chart ----------
+
+/** Line chart with a price axis and day axis that fills its parent box. */
+function PriceChart({ values, up, totalDays, halted }: { values: number[]; up: boolean; totalDays: number; halted?: boolean }) {
+  const empty = values.length < 2;
+  const last = values[values.length - 1] ?? 0;
+  const lo = empty ? last * 0.97 : Math.min(...values);
+  const hi = empty ? last * 1.02 : Math.max(...values);
+  const span = hi - lo || hi * 0.02 || 1;
+  const min = lo - span * 0.1;
+  const max = hi + span * 0.1;
+  const range = max - min;
+  const decimals = range >= 5 ? 0 : 2;
+  const ticks = Array.from({ length: 4 }, (_, i) => max - (range * i) / 3);
+  // keep 7% breathing room top and bottom so edge labels never clip
+  const y = (v: number) => 7 + (1 - (v - min) / range) * 86;
+
+  const points = empty ? [] : values.map((v, i) => [(i / (values.length - 1)) * 100, y(v)] as const);
+  const line = points.map(([px, py]) => `${px},${py}`).join(' ');
+  const color = up ? 'var(--color-good)' : 'var(--color-bad)';
+
+  // x axis: one label per day, thinned out on long seasons
+  const xCount = empty ? totalDays + 1 : values.length;
+  const step = Math.max(1, Math.ceil(xCount / 8));
+  const xLabels = Array.from({ length: xCount }, (_, i) => i).filter((i) => i % step === 0 || i === xCount - 1);
 
   return (
-    <div className="relative w-full h-full">
-      <svg viewBox="0 0 100 100" preserveAspectRatio="none" className="absolute inset-0 w-full h-full overflow-visible">
-        {[25, 50, 75].map((y) => (
-          <line key={y} x1={0} x2={100} y1={y} y2={y} stroke="#111" strokeOpacity={0.12} strokeDasharray="2 2" vectorEffect="non-scaling-stroke" />
+    <div className="h-full grid grid-cols-[auto_minmax(0,1fr)] grid-rows-[minmax(0,1fr)_auto] gap-x-2 gap-y-1">
+      <div className="relative w-9 sm:w-11">
+        {ticks.map((t) => (
+          <span key={t} className={`absolute right-0 -translate-y-1/2 text-[10px] sm:text-[11px] text-muted ${num}`} style={{ top: `${y(t)}%` }}>
+            ${t.toFixed(decimals)}
+          </span>
         ))}
-        <polygon points={area} fill={color} fillOpacity={0.14} />
-        <polyline points={line} fill="none" stroke={color} strokeWidth={3} strokeLinejoin="round" strokeLinecap="round" vectorEffect="non-scaling-stroke" />
-      </svg>
-      <span
-        className="absolute w-3.5 h-3.5 rounded-full border-2 border-[var(--cy-ink)]"
-        style={{ left: `${lx}%`, top: `${ly}%`, transform: 'translate(-50%, -50%)', background: color }}
-      />
-      <span className="absolute top-0 left-0 text-[10px] font-bold text-[var(--cy-muted)] tabular-nums">HI ${max.toFixed(2)}</span>
-      <span className="absolute bottom-0 left-0 text-[10px] font-bold text-[var(--cy-muted)] tabular-nums">LO ${min.toFixed(2)}</span>
+      </div>
+      <div className="relative border border-border rounded-md bg-surface">
+        <svg viewBox="0 0 100 100" preserveAspectRatio="none" className="absolute inset-0 w-full h-full overflow-visible">
+          {ticks.map((t) => (
+            <line key={t} x1={0} x2={100} y1={y(t)} y2={y(t)} stroke="var(--color-border)" strokeDasharray="3 3" vectorEffect="non-scaling-stroke" />
+          ))}
+          {!empty && (
+            <>
+              <polygon points={`0,100 ${line} 100,100`} fill={color} fillOpacity={0.07} />
+              <polyline points={line} fill="none" stroke={color} strokeWidth={2} strokeLinejoin="round" strokeLinecap="round" vectorEffect="non-scaling-stroke" />
+            </>
+          )}
+        </svg>
+        {!empty && (
+          <span
+            className="absolute w-2.5 h-2.5 rounded-full ring-2 ring-surface"
+            style={{ left: `${points[points.length - 1][0]}%`, top: `${points[points.length - 1][1]}%`, transform: 'translate(-50%, -50%)', background: color }}
+          />
+        )}
+        {halted && (
+          <div className="absolute inset-0 z-10 rounded-md bg-bad-dim/95 flex flex-col items-center justify-center text-center p-3">
+            <div className="font-heading font-bold text-xl text-bad">Trading halted</div>
+            <div className="text-sm text-bad/80">Circuit breakers are on. Watch and wait.</div>
+          </div>
+        )}
+        {empty && (
+          <div className="absolute inset-0 flex items-center justify-center px-4 text-center font-heading italic text-lg sm:text-2xl text-ink/80">
+            Market opens when you start
+          </div>
+        )}
+      </div>
+      <div />
+      <div className="relative h-4">
+        {xLabels.map((i) => (
+          <span
+            key={i}
+            className={`absolute text-[10px] sm:text-[11px] text-muted whitespace-nowrap ${num} ${
+              i === 0 ? '' : i === xCount - 1 ? '-translate-x-full' : '-translate-x-1/2 hidden sm:inline'
+            }`}
+            style={{ left: `${(i / Math.max(1, xCount - 1)) * 100}%` }}
+          >
+            {i === 0 ? 'Start' : `Day ${i}`}
+          </span>
+        ))}
+      </div>
     </div>
   );
 }
 
-/** 1-5 filled blocks, used for the volatility (tier) and crowd-hype meters. */
-function BlockMeter({ value, max = 5, fill }: { value: number; max?: number; fill: string }) {
+function DaySegments({ turn, total }: { turn: number; total: number }) {
   return (
-    <div className="flex gap-[3px]">
-      {Array.from({ length: max }, (_, i) => (
-        <span key={i} className="w-3 h-2.5 border-[1.5px] border-[var(--cy-ink)]" style={{ background: i < value ? fill : 'transparent' }} />
-      ))}
-    </div>
-  );
-}
-
-function DayProgress({ turn, total }: { turn: number; total: number }) {
-  return (
-    <div className="flex gap-[2px] w-full" aria-label={`Day ${turn} of ${total}`}>
+    <div className="flex gap-1 w-full" aria-label={`Day ${turn} of ${total}`}>
       {Array.from({ length: total }, (_, i) => (
         <span
           key={i}
-          className={`flex-1 h-2 border-[1.5px] border-[var(--cy-ink)] transition-colors duration-300 ${i === turn - 1 ? 'anim-pop' : ''}`}
-          style={{ background: i < turn ? 'var(--cy-violet)' : 'transparent' }}
+          className={`flex-1 h-2.5 rounded-[3px] border transition-colors duration-300 ${
+            i < turn ? 'bg-primary border-primary' : 'border-primary/50'
+          } ${i === turn - 1 ? 'anim-pop' : ''}`}
         />
       ))}
     </div>
   );
 }
 
-// ---------- HUD: money + winning/losing, always visible ----------
+// ---------- HUD ----------
 
 function Hud({
   game,
@@ -154,87 +182,101 @@ function Hud({
   const pv = portfolioValue(game);
   const pnl = pv - game.startingCash;
   const pnlPct = (pnl / game.startingCash) * 100;
-  const status = pnl > 0.5 ? 'WINNING' : pnl < -0.5 ? 'LOSING' : 'EVEN';
-  const statusBg = status === 'WINNING' ? 'var(--cy-lime)' : status === 'LOSING' ? 'var(--cy-pink)' : 'var(--cy-paper)';
-  const invested = pv - game.cash;
+  const tone = pnl > 0.5 ? 'text-good' : pnl < -0.5 ? 'text-bad' : 'text-ink';
   const done = objectives.filter((o) => o.done).length;
+  const total = game.sessionLength.turns;
+
+  const stat = (label: string, value: React.ReactNode, key?: string, extra = '') => (
+    <div className="min-w-0">
+      <div className="text-[10px] sm:text-[11px] uppercase tracking-[0.08em] text-muted font-semibold">{label}</div>
+      <div key={key} className={`anim-pop font-heading font-bold text-lg sm:text-2xl leading-tight truncate ${num} ${extra}`}>
+        {value}
+      </div>
+    </div>
+  );
 
   const controls = (
-    <>
-      <button onClick={onToggleQuests} className="cy-btn bg-[var(--cy-violet)] text-white px-2.5 py-1.5 text-xs whitespace-nowrap">
-        🎯 {done}/{objectives.length}
+    <div className="flex items-center gap-2 flex-none">
+      <button
+        onClick={onToggleQuests}
+        className="flex items-center gap-1.5 rounded-lg border border-border bg-surface-2/60 hover:bg-surface-2 px-2.5 sm:px-3 py-1.5 sm:py-2 text-xs sm:text-sm font-semibold transition-colors"
+      >
+        <svg viewBox="0 0 24 24" className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth={2}>
+          <circle cx="12" cy="12" r="9" />
+          <circle cx="12" cy="12" r="5" />
+          <circle cx="12" cy="12" r="1.5" fill="currentColor" />
+        </svg>
+        <span className={num}>
+          {done}/{objectives.length}
+        </span>
+        <span className="hidden sm:inline">Objectives</span>
       </button>
       <button
         onClick={onPause}
         disabled={!!game.pendingCheckIn}
         aria-label="Pause game"
-        className="cy-btn bg-white px-2.5 py-1.5 text-xs"
+        className="w-8 h-8 sm:w-10 sm:h-10 rounded-lg border border-border bg-surface hover:bg-surface-2 flex items-center justify-center disabled:opacity-40 transition-colors"
       >
-        ⏸
+        <svg viewBox="0 0 24 24" className="w-4 h-4" fill="currentColor">
+          <rect x="6" y="5" width="4" height="14" rx="1" />
+          <rect x="14" y="5" width="4" height="14" rx="1" />
+        </svg>
       </button>
-    </>
+    </div>
   );
 
   return (
-    <div className="cy-card flex-none p-2 sm:p-3">
-      <div className="grid grid-cols-3 lg:grid-cols-[minmax(170px,220px)_1fr_1fr_1.2fr_auto] gap-2 items-stretch">
-        <div className="hidden lg:flex flex-col justify-center gap-1.5 pr-2">
-          <div className="flex items-baseline justify-between">
-            <span className="cy-label">Day</span>
-            <span key={`turn-${game.turn}`} className="anim-pop font-bold text-lg tabular-nums">
-              {game.turn}
-              <span className="text-[var(--cy-muted)] text-sm">/{game.sessionLength.turns}</span>
-            </span>
-          </div>
-          <DayProgress turn={game.turn} total={game.sessionLength.turns} />
-        </div>
-
-        <div className="cy-card-sm bg-[var(--cy-yellow)] px-2 py-1.5 sm:px-3 min-w-0">
-          <div className="cy-label !text-[var(--cy-ink)]/70">💵 Cash left</div>
-          <div key={`cash-${game.trades.length}`} className="anim-pop font-bold text-base sm:text-xl lg:text-2xl tabular-nums truncate">
-            {money(game.cash)}
+    <div className={`${card} flex-none px-3 py-2.5 sm:px-5 sm:py-3`}>
+      {/* desktop: one row, Day | Cash | Portfolio | Return | controls */}
+      <div className="hidden lg:flex items-center gap-6">
+        <div className="flex items-center gap-4 min-w-[260px] flex-[1.4]">
+          {stat('Day', <>{game.turn}/{total}</>, `turn-${game.turn}`)}
+          <div className="flex-1 pt-4">
+            <DaySegments turn={game.turn} total={total} />
           </div>
         </div>
-
-        <div className="cy-card-sm bg-white px-2 py-1.5 sm:px-3 min-w-0">
-          <div className="cy-label">📦 Net worth</div>
-          <div key={`pv-${game.turn}-${game.trades.length}`} className="anim-pop font-bold text-base sm:text-xl lg:text-2xl tabular-nums truncate">
-            {money(pv)}
-          </div>
-          <div className="hidden sm:block text-[10px] font-semibold text-[var(--cy-muted)] tabular-nums truncate">
-            {money(invested)} in stocks
-          </div>
+        <span className="w-px self-stretch bg-border" />
+        <div className="flex-1">{stat('Cash', money(game.cash), `cash-${game.trades.length}`)}</div>
+        <span className="w-px self-stretch bg-border" />
+        <div className="flex-1">{stat('Portfolio', money(pv), `pv-${game.turn}-${game.trades.length}`)}</div>
+        <span className="w-px self-stretch bg-border" />
+        <div className="flex-1">
+          {stat(
+            'Return',
+            <>
+              {signedMoney(pnl)} <span className="text-base font-semibold">({pnlPct >= 0 ? '' : '−'}{Math.abs(pnlPct).toFixed(1)}%)</span>
+            </>,
+            `ret-${game.turn}-${game.trades.length}`,
+            tone,
+          )}
         </div>
-
-        <div className="cy-card-sm px-2 py-1.5 sm:px-3 min-w-0 flex flex-col justify-center" style={{ background: statusBg }}>
-          <div className="flex items-center justify-between gap-1">
-            <span className="cy-label !text-[var(--cy-ink)]/70">{status === 'WINNING' ? '🏆' : status === 'LOSING' ? '💀' : '⚖️'} Profit</span>
-            <span className="hidden sm:inline cy-chip bg-[var(--cy-ink)] text-white !border-[var(--cy-ink)] !text-[9px]">{status}</span>
-          </div>
-          <div className="font-bold text-base sm:text-xl lg:text-2xl tabular-nums truncate">
-            {signedMoney(pnl)}
-            <span className="text-[11px] sm:text-sm font-semibold ml-1">({pnlPct >= 0 ? '+' : ''}{pnlPct.toFixed(1)}%)</span>
-          </div>
-        </div>
-
-        <div className="hidden lg:flex items-center gap-2">{controls}</div>
+        <span className="w-px self-stretch bg-border" />
+        {controls}
       </div>
 
-      {/* phones: day + progress + controls on their own slim row */}
-      <div className="lg:hidden flex items-center gap-2 mt-2">
-        <span className="font-bold text-xs whitespace-nowrap tabular-nums">
-          DAY {game.turn}/{game.sessionLength.turns}
-        </span>
-        <div className="flex-1">
-          <DayProgress turn={game.turn} total={game.sessionLength.turns} />
+      {/* phones / tablets: day row, then the three money stats */}
+      <div className="lg:hidden flex flex-col gap-2">
+        <div className="flex items-center gap-3">
+          <span className={`text-xs font-semibold whitespace-nowrap ${num}`}>
+            <span className="text-muted uppercase tracking-[0.08em] mr-1">Day</span>
+            {game.turn}/{total}
+          </span>
+          <div className="flex-1">
+            <DaySegments turn={game.turn} total={total} />
+          </div>
+          {controls}
         </div>
-        {controls}
+        <div className="grid grid-cols-3 gap-3 border-t border-border pt-2">
+          {stat('Cash', money(game.cash), `mcash-${game.trades.length}`)}
+          {stat('Portfolio', money(pv), `mpv-${game.turn}-${game.trades.length}`)}
+          {stat('Return', signedMoney(pnl), `mret-${game.turn}-${game.trades.length}`, tone)}
+        </div>
       </div>
     </div>
   );
 }
 
-// ---------- Company story card: info + chart + trade, one company at a time ----------
+// ---------- trading card ----------
 
 function TradeDock({
   stock,
@@ -261,60 +303,71 @@ function TradeDock({
   const presets = [
     { label: '5', value: 5 },
     { label: '10', value: 10 },
-    { label: 'MAX', value: Math.max(1, affordable > 0 ? affordable : stock.qty) },
+    { label: 'Max', value: Math.max(1, affordable > 0 ? affordable : stock.qty) },
   ];
+  const chip = 'h-8 sm:h-9 px-3 sm:px-4 rounded-lg border text-xs sm:text-sm font-semibold transition-colors disabled:opacity-40';
 
   return (
-    <div className="flex-none border-t-[2.5px] border-[var(--cy-ink)] bg-[var(--cy-bg)] p-2 sm:p-3">
-      <div className="flex items-center gap-1.5 sm:gap-2 mb-2">
-        <button disabled={disabled} onClick={() => setQty((q) => clamp(q - 1))} className="cy-btn bg-white w-8 h-8 sm:w-9 sm:h-9 text-lg leading-none flex-none" aria-label="Fewer shares">
-          −
-        </button>
-        <input
-          type="number"
-          min={1}
-          value={qty}
-          disabled={disabled}
-          onChange={(e) => setQty(clamp(Number(e.target.value)))}
-          className="w-14 sm:w-16 h-8 sm:h-9 text-center font-bold border-[2.5px] border-[var(--cy-ink)] bg-white tabular-nums outline-none focus:bg-[var(--cy-violet-soft)]"
-          aria-label="Number of shares"
-        />
-        <button disabled={disabled} onClick={() => setQty((q) => clamp(q + 1))} className="cy-btn bg-white w-8 h-8 sm:w-9 sm:h-9 text-lg leading-none flex-none" aria-label="More shares">
-          +
-        </button>
-        <div className="flex gap-1 ml-auto">
+    <div className="flex-none border-t border-border pt-2.5 sm:pt-3 mt-1">
+      <div className="flex items-center gap-2 sm:gap-3 mb-2.5 sm:mb-3">
+        <span className="hidden sm:inline text-sm text-muted">Shares</span>
+        <div className="flex items-stretch rounded-lg border border-border overflow-hidden h-8 sm:h-9 flex-none">
+          <button disabled={disabled} onClick={() => setQty((q) => clamp(q - 1))} className="w-8 sm:w-10 bg-surface-2/60 hover:bg-surface-2 text-lg leading-none disabled:opacity-40" aria-label="Fewer shares">
+            −
+          </button>
+          <input
+            type="number"
+            min={1}
+            value={qty}
+            disabled={disabled}
+            onChange={(e) => setQty(clamp(Number(e.target.value)))}
+            className={`w-12 sm:w-16 text-center font-heading font-bold text-base sm:text-lg bg-surface outline-none border-x border-border ${num}`}
+            aria-label="Number of shares"
+          />
+          <button disabled={disabled} onClick={() => setQty((q) => clamp(q + 1))} className="w-8 sm:w-10 bg-surface-2/60 hover:bg-surface-2 text-lg leading-none disabled:opacity-40" aria-label="More shares">
+            +
+          </button>
+        </div>
+        <span className="hidden sm:block w-px h-6 bg-border" />
+        <div className="flex gap-1.5">
           {presets.map((p) => (
             <button
               key={p.label}
               disabled={disabled}
               onClick={() => setQty(p.value)}
-              className={`cy-chip ${qty === p.value ? 'bg-[var(--cy-violet)] text-white' : 'bg-white'} hover:bg-[var(--cy-violet-soft)] disabled:opacity-40`}
+              className={`${chip} ${qty === p.value ? 'border-primary bg-primary-dim text-primary' : 'border-border bg-surface hover:bg-surface-2'}`}
             >
               {p.label}
             </button>
           ))}
         </div>
+        <div className="ml-auto text-right">
+          <span className="hidden md:inline text-sm text-muted mr-2">Order estimate</span>
+          <span className={`font-heading font-bold text-base sm:text-xl ${num}`}>${(qty * stock.price).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
+        </div>
       </div>
 
-      <div className="grid grid-cols-2 gap-2">
-        <button disabled={!canBuy} onClick={() => onBuy(qty)} className="cy-btn bg-[var(--cy-lime)] py-2.5 sm:py-3 text-sm sm:text-base">
-          ▲ BUY {qty}
-          <span className="block text-[10px] sm:text-[11px] font-semibold opacity-75 tabular-nums">
-            {affordable > 0 ? `${money(qty * stock.price)} · max ${affordable}` : 'Not enough cash'}
-          </span>
+      <div className="grid grid-cols-2 gap-2 sm:gap-3">
+        <button
+          disabled={!canBuy}
+          onClick={() => onBuy(qty)}
+          className="rounded-lg bg-good text-white font-heading font-bold text-base sm:text-xl py-2.5 sm:py-3 shadow-sm hover:brightness-110 active:translate-y-px transition disabled:bg-good/35 disabled:shadow-none disabled:cursor-not-allowed"
+        >
+          {affordable > 0 ? `Buy ${qty} share${qty === 1 ? '' : 's'}` : 'Not enough cash'}
         </button>
-        <button disabled={!canSell} onClick={() => onSell(qty)} className="cy-btn bg-[var(--cy-pink)] py-2.5 sm:py-3 text-sm sm:text-base">
-          ▼ SELL {qty}
-          <span className="block text-[10px] sm:text-[11px] font-semibold opacity-75 tabular-nums">
-            {stock.qty > 0 ? `You hold ${stock.qty}` : 'No shares yet'}
-          </span>
+        <button
+          disabled={!canSell}
+          onClick={() => onSell(qty)}
+          className="rounded-lg bg-bad text-white font-heading font-bold text-base sm:text-xl py-2.5 sm:py-3 shadow-sm hover:brightness-110 active:translate-y-px transition disabled:bg-bad-dim disabled:text-bad/45 disabled:shadow-none disabled:cursor-not-allowed"
+        >
+          {stock.qty > 0 ? `Sell ${qty} share${qty === 1 ? '' : 's'}` : 'Sell shares'}
         </button>
       </div>
     </div>
   );
 }
 
-function CompanyStory({
+function CompanyPanel({
   game,
   index,
   direction,
@@ -338,191 +391,140 @@ function CompanyStory({
   const stock = game.stocks[index];
   const { company } = stock;
   const info = COMPANY_INFO[company.id];
-  const sector = SECTOR_STYLE[company.sector];
   const chg = dayChange(stock);
   const up = chg >= 0;
   const posPnl = stock.qty > 0 ? (stock.price - stock.avgCost) * stock.qty : null;
-  const posPct = stock.qty > 0 ? (stock.price / stock.avgCost - 1) * 100 : null;
-  const hype = Math.max(1, Math.min(5, Math.round(stock.sentiment / 20)));
 
-  const handleDragEnd = (_: unknown, info: PanInfo) => {
-    if (info.offset.x < -60) onStep(1);
-    else if (info.offset.x > 60) onStep(-1);
+  const handleDragEnd = (_: unknown, i: PanInfo) => {
+    if (i.offset.x < -60) onStep(1);
+    else if (i.offset.x > 60) onStep(-1);
   };
 
   return (
-    <div className="cy-card min-h-0 flex flex-col overflow-hidden">
-      {/* story progress + company switcher, like flipping through news stories */}
-      <div className="flex-none px-2 sm:px-3 pt-2 sm:pt-3">
-        <div className="hidden sm:flex gap-1 mb-2">
-          {game.stocks.map((s, i) => (
+    <div className={`${card} min-h-0 flex flex-col overflow-hidden p-3 sm:p-5`}>
+      {/* company tabs */}
+      <div className="flex-none flex gap-2 overflow-x-auto pb-1 -mx-1 px-1">
+        {game.stocks.map((s, i) => {
+          const active = i === index;
+          return (
             <button
               key={s.company.id}
               onClick={() => onSelect(i)}
-              aria-label={`Show ${s.company.name}`}
-              className="flex-1 h-1.5 border-[1.5px] border-[var(--cy-ink)] transition-colors"
-              style={{ background: i === index ? 'var(--cy-ink)' : i < index ? 'var(--cy-violet)' : 'transparent' }}
-            />
-          ))}
-        </div>
-        <div className="flex gap-1.5 overflow-x-auto pb-1 -mx-0.5 px-0.5">
-          {game.stocks.map((s, i) => {
-            const c = dayChange(s);
-            const active = i === index;
-            return (
-              <button
-                key={s.company.id}
-                onClick={() => onSelect(i)}
-                aria-pressed={active}
-                className={`flex-none flex items-center gap-1.5 border-2 border-[var(--cy-ink)] pl-1 pr-2 py-1 transition ${
-                  active ? 'bg-[var(--cy-lime)] shadow-[3px_3px_0_var(--cy-ink)] -translate-y-px' : 'bg-white hover:bg-[var(--cy-violet-soft)]'
-                }`}
-              >
-                <CompanyLogo company={s.company} size={22} />
-                <span className="text-[11px] font-bold">{s.company.ticker}</span>
-                <span className={`text-[10px] font-bold tabular-nums ${c >= 0 ? 'text-[var(--cy-up)]' : 'text-[var(--cy-down)]'}`}>
-                  {c >= 0 ? '▲' : '▼'}
-                  {Math.abs(c).toFixed(1)}
-                </span>
-                {s.qty > 0 && <span className="w-1.5 h-1.5 rounded-full bg-[var(--cy-violet)]" title="You own this" />}
-              </button>
-            );
-          })}
-        </div>
+              aria-pressed={active}
+              className={`flex-none flex items-center gap-2 rounded-lg border pl-1.5 pr-3 sm:pr-4 py-1 sm:py-1.5 text-xs sm:text-sm font-semibold transition-colors ${
+                active ? 'bg-primary border-primary text-white' : 'bg-surface border-border hover:bg-surface-2'
+              }`}
+            >
+              <CompanyLogo company={s.company} size={24} className="rounded-md" />
+              {s.company.ticker}
+              {s.qty > 0 && <span className={`w-1.5 h-1.5 rounded-full ${active ? 'bg-white' : 'bg-primary'}`} title="You own this" />}
+            </button>
+          );
+        })}
       </div>
 
-      {/* swipeable story body */}
-      <div className="relative flex-1 min-h-0 overflow-hidden">
+      <div className="relative flex-1 min-h-0 overflow-hidden mt-2 sm:mt-3">
         <AnimatePresence initial={false} custom={direction} mode="popLayout">
           <motion.div
             key={company.id}
             custom={direction}
             variants={{
-              enter: (d: number) => ({ x: d * 60, opacity: 0 }),
+              enter: (d: number) => ({ x: d * 40, opacity: 0 }),
               center: { x: 0, opacity: 1 },
-              exit: (d: number) => ({ x: d * -60, opacity: 0 }),
+              exit: (d: number) => ({ x: d * -40, opacity: 0 }),
             }}
             initial="enter"
             animate="center"
             exit="exit"
-            transition={{ duration: 0.22, ease: 'easeOut' }}
+            transition={{ duration: 0.2, ease: 'easeOut' }}
             drag="x"
             dragConstraints={{ left: 0, right: 0 }}
-            dragElastic={0.25}
+            dragElastic={0.2}
             onDragEnd={handleDragEnd}
-            className="absolute inset-0 flex flex-col px-2 sm:px-3 pt-1 pb-2 sm:pb-3 gap-2 touch-pan-y select-none"
+            className="absolute inset-0 flex flex-col gap-2 sm:gap-3 touch-pan-y select-none"
           >
-            {/* header */}
-            <div className="flex-none flex items-start gap-2 sm:gap-3">
-              <CompanyLogo company={company} size={48} className="cy-card-sm !shadow-[3px_3px_0_var(--cy-ink)] sm:!w-16 sm:!h-16" />
-              <div className="min-w-0 flex-1">
-                <h2 className="font-bold uppercase leading-none tracking-tight text-xl sm:text-3xl lg:text-4xl truncate">{company.name}</h2>
-                <div className="flex items-center gap-1.5 mt-1 flex-wrap">
-                  <span className="cy-chip bg-[var(--cy-ink)] text-white">{company.ticker}</span>
-                  <span className="cy-chip" style={{ background: sector.bg, color: sector.ink }}>
-                    {sector.emoji} {company.sector}
-                  </span>
-                  {stock.qty > 0 && <span className="hidden sm:inline-flex cy-chip bg-[var(--cy-violet)] text-white">Own {stock.qty}</span>}
+            {/* name + price */}
+            <div className="flex-none flex items-end justify-between gap-3">
+              <div className="min-w-0">
+                <div className="text-xs sm:text-sm text-muted">
+                  {company.ticker} · {SECTOR_NAME[company.sector]}
                 </div>
+                <h2 className="font-heading font-bold text-2xl sm:text-4xl leading-tight truncate">{company.name}</h2>
               </div>
-              <div className="text-right flex-none">
-                <div
+              <div className="flex items-baseline gap-2 sm:gap-4 flex-none">
+                <span
                   key={`px-${company.id}-${game.turn}`}
-                  className={`font-bold text-xl sm:text-3xl tabular-nums leading-none px-1 ${up ? 'anim-flash-good' : 'anim-flash-bad'}`}
+                  className={`font-heading font-bold text-2xl sm:text-4xl leading-none rounded px-1 ${num} ${game.turn > 0 ? (up ? 'anim-flash-good' : 'anim-flash-bad') : ''}`}
                 >
                   ${stock.price.toFixed(2)}
-                </div>
-                <span
-                  className="cy-chip mt-1 tabular-nums"
-                  style={{ background: up ? 'var(--cy-lime)' : 'var(--cy-pink)' }}
-                >
-                  {up ? '▲' : '▼'} {Math.abs(chg).toFixed(2)}% today
+                </span>
+                <span className={`text-xs sm:text-sm font-semibold whitespace-nowrap ${num} ${chg > 0 ? 'text-good' : chg < 0 ? 'text-bad' : 'text-muted'}`}>
+                  {chg > 0 ? '+' : chg < 0 ? '−' : ''}
+                  {Math.abs(chg).toFixed(2)}% today
                 </span>
               </div>
             </div>
 
-            {/* chart + intel */}
-            <div className="flex-1 min-h-0 grid grid-rows-[minmax(0,1fr)_auto] lg:grid-rows-1 lg:grid-cols-[minmax(0,1fr)_260px] gap-2 sm:gap-3">
-              <div className="min-h-[90px] relative border-2 border-[var(--cy-ink)] bg-white p-2 sm:p-3">
-                {halted && (
-                  <div className="absolute inset-0 z-10 bg-[var(--cy-pink)]/90 flex flex-col items-center justify-center text-center p-3 anim-halt-pulse">
-                    <div className="text-2xl">⛔</div>
-                    <div className="font-bold">TRADING HALTED</div>
-                    <div className="text-xs font-semibold">Circuit breakers are on. Watch and wait.</div>
-                  </div>
-                )}
-                <FlexChart values={stock.priceHistory} up={up} />
+            {/* chart + about */}
+            <div className="flex-1 min-h-0 grid grid-rows-[minmax(0,1fr)_auto] lg:grid-rows-1 lg:grid-cols-[minmax(0,1fr)_minmax(200px,250px)] gap-2 sm:gap-3">
+              <div className="relative min-h-[90px]">
+                <PriceChart values={stock.priceHistory} up={up} totalDays={game.sessionLength.turns} halted={halted} />
               </div>
 
-              <div className="border-2 border-[var(--cy-ink)] bg-[var(--cy-violet-soft)] p-2 sm:p-3 flex flex-col gap-1.5 lg:gap-2.5 min-h-0 overflow-hidden">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="cy-label !text-[var(--cy-violet)]">Intel file</span>
-                  {info && <span className="text-[10px] sm:text-[11px] font-bold truncate">{info.tagline}</span>}
-                </div>
+              <div className="rounded-lg border border-border p-2.5 sm:p-4 flex flex-col min-h-0 overflow-hidden max-lg:[@media(max-height:700px)]:hidden">
+                <h3 className="hidden lg:block [@media(max-height:780px)]:!hidden font-heading font-bold text-xl mb-2">About {company.name}</h3>
                 {info && (
-                  <>
-                    <p className="text-[11px] sm:text-xs leading-snug line-clamp-2 lg:line-clamp-none">{info.about}</p>
-                    <p className="hidden lg:block text-xs leading-snug border-l-[3px] border-[var(--cy-violet)] pl-2">
-                      <span className="font-bold">Fun fact: </span>
-                      {info.funFact}
-                    </p>
-                  </>
+                  <p className="text-xs sm:text-sm leading-relaxed text-ink/80 line-clamp-2 lg:line-clamp-4 lg:[@media(min-height:860px)]:line-clamp-none">{info.about}</p>
                 )}
-                <div className="flex flex-wrap items-center gap-x-4 gap-y-1 lg:flex-col lg:items-stretch lg:gap-1.5 lg:mt-auto">
-                  <div className="flex items-center gap-2 lg:justify-between">
-                    <span className="cy-label">Risk</span>
-                    <BlockMeter value={company.tier} fill="var(--cy-orange)" />
-                  </div>
-                  <div className="flex items-center gap-2 lg:justify-between">
-                    <span className="cy-label">Crowd hype</span>
-                    <BlockMeter value={hype} fill="var(--cy-pink)" />
-                  </div>
-                  <div className="flex items-center gap-2 lg:justify-between text-[11px] sm:text-xs font-bold tabular-nums">
-                    <span className="cy-label">Your P/L</span>
-                    {posPnl == null ? (
-                      <span className="text-[var(--cy-muted)]">No position</span>
-                    ) : (
-                      <span className={posPnl >= 0 ? 'text-[var(--cy-up)]' : 'text-[var(--cy-down)]'}>
-                        {signedMoney(posPnl)} ({posPct! >= 0 ? '+' : ''}
-                        {posPct!.toFixed(1)}%)
-                      </span>
-                    )}
-                  </div>
+                <div className={`mt-2 lg:mt-auto pt-2 lg:pt-3 border-t border-border text-xs sm:text-sm text-ink/80 ${num}`}>
+                  <span className="font-semibold text-ink">Risk: {company.tier}/5</span>
+                  <span className="text-muted"> · </span>
+                  {stock.qty > 0 ? (
+                    <>
+                      {stock.qty} share{stock.qty === 1 ? '' : 's'} owned
+                      <span className="text-muted"> · </span>
+                      <span className={posPnl! >= 0 ? 'text-good font-semibold' : 'text-bad font-semibold'}>{signedMoney(posPnl!)}</span>
+                    </>
+                  ) : (
+                    '0 shares owned'
+                  )}
                 </div>
               </div>
             </div>
           </motion.div>
         </AnimatePresence>
-
-        {/* desktop prev/next arrows */}
-        <button
-          onClick={() => onStep(-1)}
-          aria-label="Previous company"
-          className="hidden sm:flex absolute left-1 top-1/2 -translate-y-1/2 z-10 cy-btn bg-white w-8 h-8 items-center justify-center !shadow-[2px_2px_0_var(--cy-ink)]"
-        >
-          ‹
-        </button>
-        <button
-          onClick={() => onStep(1)}
-          aria-label="Next company"
-          className="hidden sm:flex absolute right-1 top-1/2 -translate-y-1/2 z-10 cy-btn bg-white w-8 h-8 items-center justify-center !shadow-[2px_2px_0_var(--cy-ink)]"
-        >
-          ›
-        </button>
       </div>
 
-      <TradeDock
-        stock={stock}
-        cash={game.cash}
-        disabled={disabled}
-        onBuy={(q) => onBuy(stock, q)}
-        onSell={(q) => onSell(stock, q)}
-      />
+      <TradeDock stock={stock} cash={game.cash} disabled={disabled} onBuy={(q) => onBuy(stock, q)} onSell={(q) => onSell(stock, q)} />
     </div>
   );
 }
 
-// ---------- right rail (desktop) ----------
+// ---------- right rail ----------
+
+function NextDayButton({ game, disabled, onNext }: { game: GameState; disabled: boolean; onNext: () => void }) {
+  const isStart = game.turn === 0;
+  const isLast = game.turn === game.sessionLength.turns - 1;
+  const title = isStart ? 'Start simulation' : isLast ? 'Finish season' : `Next day`;
+  const sub = isStart
+    ? `${game.sessionLength.turns} days · ${money(game.startingCash)} virtual cash`
+    : isLast
+      ? 'Close the market and see your results'
+      : `Advance to day ${game.turn + 1} of ${game.sessionLength.turns}`;
+  return (
+    <button
+      onClick={onNext}
+      disabled={disabled}
+      className="flex-none w-full rounded-xl bg-primary text-white text-left px-4 sm:px-6 py-3 sm:py-4 [@media(max-height:780px)]:py-2.5 shadow-[0_6px_18px_-8px_rgba(47,90,130,0.6)] hover:brightness-110 active:translate-y-px transition disabled:opacity-50 disabled:cursor-not-allowed group"
+    >
+      <span className="flex items-center gap-3 font-heading font-bold text-xl sm:text-3xl [@media(max-height:780px)]:sm:text-2xl leading-tight">
+        {title}
+        <span className="transition-transform group-hover:translate-x-1">→</span>
+      </span>
+      <span className={`block text-xs sm:text-sm text-white/80 mt-0.5 ${num}`}>{sub}</span>
+    </button>
+  );
+}
 
 function MarketPulse({
   game,
@@ -537,63 +539,56 @@ function MarketPulse({
   newsStorm: boolean;
   hypeOn: boolean;
 }) {
+  const vol = VOL_CHIP[game.volState];
   return (
-    <div className="cy-card shrink-0 bg-[var(--cy-violet)] text-white p-3 relative overflow-hidden">
-      <div className="absolute -right-4 -bottom-6 text-[90px] opacity-20 leading-none select-none">{mission.emoji}</div>
-      <div className="flex items-center justify-between mb-1">
-        <span className="text-[10px] font-bold uppercase tracking-[0.1em] opacity-80">Market pulse</span>
-        <span className="cy-chip text-[var(--cy-ink)]" style={{ background: REGIME_BG[regime] }}>
-          {REGIME_LABEL[regime]}
-        </span>
+    <div className={`${card} shrink-0 px-4 py-3`}>
+      <h3 className="font-heading font-bold text-lg">Market pulse</h3>
+      <div key={`m-${regime}`} className="anim-fade-up flex items-center gap-2 mt-0.5">
+        <span className="text-xl">{mission.emoji}</span>
+        <span className="font-heading font-bold text-xl leading-tight truncate">{mission.title.replace('Mission: ', '')}</span>
+        <span className={`ml-auto flex-none rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${vol.cls}`}>{vol.label}</span>
       </div>
-      <div key={`m-${regime}`} className="anim-fade-up font-bold text-lg leading-tight">
-        {mission.emoji} {mission.title.replace('Mission: ', '')}
-      </div>
-      <p key={`n-${regime}`} className="anim-fade-up text-xs leading-snug mt-1 opacity-90 line-clamp-2 [@media(min-height:820px)]:line-clamp-3 [@media(max-height:760px)]:hidden relative">
-        {mission.narrative.slice(0, -1).join(' ')} <span className="font-bold italic">{mission.narrative[mission.narrative.length - 1]}</span>
+      <p className="text-xs sm:text-sm text-ink/75 leading-snug mt-1 line-clamp-2 [@media(max-height:760px)]:hidden">
+        {mission.narrative[0]} {mission.narrative[mission.narrative.length - 1]}
       </p>
-      <div className="flex flex-wrap gap-1.5 mt-2 relative [@media(max-height:760px)]:hidden">
-        <span className="cy-chip text-[var(--cy-ink)]" style={{ background: VOL_BG[game.volState] }}>
-          Vol: {VOL_LABEL[game.volState]}
+      <div className="mt-2 pt-2 border-t border-border text-sm flex flex-wrap items-center gap-x-3 gap-y-1">
+        <span>
+          <span className="font-semibold text-good">Focus:</span> {FOCUS[regime]}
         </span>
-        <span className="cy-chip bg-white text-[var(--cy-ink)]">🎯 {OBJECTIVE_SLUG[regime]}</span>
-        {newsStorm && <span className="cy-chip bg-[var(--cy-pink)] text-[var(--cy-ink)] anim-halt-pulse">🔔 Alert storm</span>}
-        {hypeOn && <span className="cy-chip bg-[var(--cy-yellow)] text-[var(--cy-ink)]">📣 Hype rising</span>}
+        {newsStorm && <span className="rounded-full bg-bad-dim text-bad px-2 py-0.5 text-[11px] font-semibold">Alert storm</span>}
+        {hypeOn && <span className="rounded-full bg-warn-dim text-warn px-2 py-0.5 text-[11px] font-semibold">Hype rising</span>}
       </div>
     </div>
   );
 }
 
-function SquadList({ game, activeIndex, onSelect }: { game: GameState; activeIndex: number; onSelect: (i: number) => void }) {
+function Watchlist({ game, activeIndex, onSelect }: { game: GameState; activeIndex: number; onSelect: (i: number) => void }) {
   return (
-    <div className="cy-card shrink min-h-[96px] p-2.5 flex flex-col overflow-hidden">
-      <div className="flex-none flex items-center justify-between mb-1.5 px-0.5">
-        <span className="font-bold text-sm">YOUR SQUAD</span>
-        <span className="cy-label">{game.stocks.filter((s) => s.qty > 0).length} owned</span>
+    <div className={`${card} shrink min-h-[110px] px-4 py-3 flex flex-col overflow-hidden`}>
+      <div className="flex-none flex items-baseline justify-between mb-1">
+        <h3 className="font-heading font-bold text-lg">Watchlist</h3>
+        <span className="text-xs text-muted">{game.stocks.filter((s) => s.qty > 0).length} owned</span>
       </div>
-      <div className="flex flex-col min-h-0 overflow-y-auto">
+      <div className="flex flex-col min-h-0 overflow-y-auto divide-y divide-border">
         {game.stocks.map((s, i) => {
-          const value = s.qty * s.price;
-          const pct = s.qty > 0 ? (s.price / s.avgCost - 1) * 100 : null;
+          const c = dayChange(s);
           return (
             <button
               key={s.company.id}
               onClick={() => onSelect(i)}
-              className={`flex items-center gap-2 px-1.5 py-1 text-left border-2 transition ${
-                i === activeIndex ? 'border-[var(--cy-ink)] bg-[var(--cy-lime)]' : 'border-transparent hover:bg-[var(--cy-violet-soft)]'
-              }`}
+              className={`flex items-center gap-3 py-1.5 px-1 -mx-1 rounded text-left transition-colors ${i === activeIndex ? 'bg-primary-dim' : 'hover:bg-surface-2/60'}`}
             >
-              <CompanyLogo company={s.company} size={26} className="border-[1.5px] border-[var(--cy-ink)]" />
+              <CompanyLogo company={s.company} size={22} className="rounded bg-transparent" />
               <div className="min-w-0 flex-1">
-                <div className="text-xs font-bold leading-tight truncate">{s.company.name}</div>
-                <div className="text-[10px] text-[var(--cy-muted)] font-semibold">{s.qty > 0 ? `${s.qty} sh` : 'Not owned'}</div>
+                <div className="text-sm truncate">{s.company.name}</div>
+                {s.qty > 0 && <div className={`text-[11px] text-muted ${num}`}>{s.qty} share{s.qty === 1 ? '' : 's'}</div>}
               </div>
-              <div className="text-right tabular-nums">
-                <div className="text-xs font-bold">{s.qty > 0 ? money(value) : `$${s.price.toFixed(2)}`}</div>
-                {pct != null && (
-                  <div className={`text-[10px] font-bold ${pct >= 0 ? 'text-[var(--cy-up)]' : 'text-[var(--cy-down)]'}`}>
-                    {pct >= 0 ? '+' : ''}
-                    {pct.toFixed(1)}%
+              <div className={`text-right ${num}`}>
+                <div className="text-sm">${s.price.toFixed(2)}</div>
+                {game.turn > 0 && (
+                  <div className={`text-[11px] font-semibold ${c > 0 ? 'text-good' : c < 0 ? 'text-bad' : 'text-muted'}`}>
+                    {c > 0 ? '+' : c < 0 ? '−' : ''}
+                    {Math.abs(c).toFixed(1)}%
                   </div>
                 )}
               </div>
@@ -605,53 +600,33 @@ function SquadList({ game, activeIndex, onSelect }: { game: GameState; activeInd
   );
 }
 
-function LiveFeed({ log }: { log: LogEntry[] }) {
+function StreetFeed({ log }: { log: LogEntry[] }) {
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (ref.current) ref.current.scrollTop = ref.current.scrollHeight;
   }, [log.length]);
 
   return (
-    <div className="cy-card bg-[var(--cy-dark)] text-white flex-1 min-h-[64px] flex flex-col overflow-hidden">
-      <div className="flex items-center gap-2 px-3 py-2 border-b border-white/15 flex-none">
-        <span className="w-2.5 h-2.5 rounded-full bg-[var(--cy-down)]" />
-        <span className="w-2.5 h-2.5 rounded-full bg-[var(--cy-lime)]" />
-        <span className="text-[11px] font-bold text-[var(--cy-lime)] tracking-wide">STREET_FEED</span>
-        <span className="ml-auto text-[10px] font-bold text-[var(--cy-lime)]/70">LIVE</span>
+    <div className={`${card} flex-1 min-h-[90px] [@media(max-height:760px)]:hidden px-4 py-3 flex flex-col overflow-hidden`}>
+      <div className="flex-none flex items-center gap-2 mb-1">
+        <span className="w-2 h-2 rounded-full bg-bad anim-halt-pulse" />
+        <h3 className="font-heading font-bold text-lg">Street feed</h3>
+        <span className="ml-auto text-[11px] font-semibold tracking-[0.08em] text-muted">LIVE</span>
       </div>
-      <div ref={ref} className="cy-scroll flex-1 min-h-0 overflow-y-auto px-3 py-2 font-mono text-[11px] leading-relaxed">
-        {log.length === 0 && <div className="text-white/50">[day 0] Market opens soon. Pick a company and make a move.</div>}
+      <div ref={ref} className="flex-1 min-h-0 overflow-y-auto flex flex-col gap-1.5 text-sm leading-snug">
+        {log.length === 0 && <p className="text-muted">Headlines appear when the market opens.</p>}
         {log.map((e) => (
-          <div key={e.id} className="anim-fade-up">
-            <span className="text-white/45">[d{e.turn}]</span>{' '}
-            <span style={{ color: FEED_COLOR[e.kind] }}>
-              {e.icon} {e.message.replace(/^BREAKING\n/, '').split('\n').join(' ')}
-            </span>
-          </div>
+          <p key={e.id} className="anim-fade-up">
+            <span className={`text-[11px] text-muted mr-1.5 ${num}`}>D{e.turn}</span>
+            <span className={e.kind === 'trade' ? 'text-ink' : 'text-ink/80'}>{e.message.replace(/^BREAKING\n/, '').split('\n').join(' ')}</span>
+          </p>
         ))}
-        <span className="cy-blink text-[var(--cy-lime)]">_</span>
       </div>
     </div>
   );
 }
 
-function NextDayButton({ game, disabled, onNext }: { game: GameState; disabled: boolean; onNext: () => void }) {
-  const isStart = game.turn === 0;
-  const isLast = game.turn === game.sessionLength.turns - 1;
-  return (
-    <button onClick={onNext} disabled={disabled} className="cy-btn flex-none w-full bg-[var(--cy-lime)] px-4 py-2 sm:py-3 flex items-center justify-between gap-3 text-left">
-      <span>
-        <span className="hidden sm:block text-[10px] font-bold uppercase tracking-[0.1em] opacity-70">
-          {isStart ? 'Ready?' : isLast ? 'Final bell' : `Day ${game.turn} done`}
-        </span>
-        <span className="block font-bold text-lg sm:text-xl leading-tight">
-          {isStart ? 'START TRADING' : isLast ? 'FINISH SEASON' : `NEXT DAY · ${game.turn + 1}`}
-        </span>
-      </span>
-      <span className="cy-nudge text-2xl">→</span>
-    </button>
-  );
-}
+// ---------- bottom news bar ----------
 
 interface NewsItem {
   id: string;
@@ -661,26 +636,18 @@ interface NewsItem {
   message: string;
 }
 
-const NEWS_BG: Record<NewsItem['tone'], string> = {
-  good: 'var(--cy-lime)',
-  bad: 'var(--cy-pink)',
-  neutral: 'var(--cy-paper)',
-};
-
-const NEWS_ICON: Record<NewsItem['tone'], string> = { good: '📈', bad: '📉', neutral: '📰' };
+const NEWS_TONE: Record<NewsItem['tone'], string> = { good: 'text-good', bad: 'text-bad', neutral: 'text-ink' };
 
 const SLIDE_MS = 4500;
 
-/** News-channel style carousel pinned to the bottom of the Play window. Every
- *  notification lands here instead of popping over the game: it jumps to the
- *  first unread headline, auto-advances through the new ones, and keeps the
- *  whole session's history one tap away with the arrows. */
-function NewsCarousel({ items, regime, mission }: { items: NewsItem[]; regime: Regime; mission: { emoji: string; title: string } }) {
+/** Every notification lands in this bar instead of popping over the game: it
+ *  jumps to the first unread headline, auto-advances through the new ones,
+ *  and keeps the session's history one tap away with the arrows. */
+function NewsBar({ items, mission }: { items: NewsItem[]; mission: { title: string } }) {
   const [index, setIndex] = useState(0);
   const [hovered, setHovered] = useState(false);
   const seen = useRef(0);
 
-  // new headlines arrived -> jump to the first unread one
   useEffect(() => {
     if (items.length > seen.current) setIndex(seen.current);
     seen.current = items.length;
@@ -688,7 +655,6 @@ function NewsCarousel({ items, regime, mission }: { items: NewsItem[]; regime: R
 
   const hasNext = index < items.length - 1;
 
-  // auto-advance through unread headlines, stops on the newest one
   useEffect(() => {
     if (!hasNext || hovered) return;
     const t = setTimeout(() => setIndex((i) => Math.min(i + 1, items.length - 1)), SLIDE_MS);
@@ -697,24 +663,24 @@ function NewsCarousel({ items, regime, mission }: { items: NewsItem[]; regime: R
 
   const item = items[index];
   const unread = items.length - 1 - index;
+  const arrow = 'w-8 h-8 sm:w-10 sm:h-9 rounded-lg border border-border bg-surface hover:bg-surface-2 flex items-center justify-center disabled:opacity-35 transition-colors';
 
   return (
     <div
-      className="flex-none cy-card flex items-stretch overflow-hidden h-[52px] sm:h-[56px]"
+      className={`${card} flex-none flex items-center gap-2 sm:gap-4 px-2 sm:px-3 h-[52px] sm:h-[60px] relative overflow-hidden`}
       onMouseEnter={() => setHovered(true)}
       onMouseLeave={() => setHovered(false)}
       role="region"
       aria-label="Market news"
       aria-live="polite"
     >
-      <div className="flex-none flex flex-col items-center justify-center px-2 sm:px-3 bg-[var(--cy-dark)] text-white">
-        <span className="text-[10px] sm:text-[11px] font-bold tracking-[0.1em] text-[var(--cy-lime)] flex items-center gap-1">
-          <span className="w-1.5 h-1.5 rounded-full bg-[var(--cy-down)] cy-blink" /> NEWS
-        </span>
-        <span className="text-[9px] font-bold opacity-60 tabular-nums">{items.length > 0 ? `${index + 1}/${items.length}` : 'LIVE'}</span>
-      </div>
+      <span className="flex-none flex items-center gap-1.5 sm:gap-2 rounded-lg bg-primary text-white px-2 sm:px-4 py-1.5 sm:py-2 text-[10px] sm:text-sm font-semibold tracking-[0.06em]">
+        <span className="w-1.5 h-1.5 sm:w-2 sm:h-2 rounded-full bg-[#f07a7a] anim-halt-pulse" />
+        LIVE NEWS
+      </span>
+      <span className="hidden sm:block w-px h-8 bg-border" />
 
-      <div className="relative flex-1 min-w-0 overflow-hidden">
+      <div className="relative flex-1 min-w-0 h-full">
         <AnimatePresence initial={false} mode="popLayout">
           <motion.div
             key={item?.id ?? 'empty'}
@@ -722,89 +688,77 @@ function NewsCarousel({ items, regime, mission }: { items: NewsItem[]; regime: R
             animate={{ y: 0, opacity: 1 }}
             exit={{ y: '-100%', opacity: 0 }}
             transition={{ duration: 0.3, ease: 'easeOut' }}
-            className="absolute inset-0 flex items-center gap-2 sm:gap-3 px-2 sm:px-3"
-            style={{ background: item ? NEWS_BG[item.tone] : 'var(--cy-paper)' }}
+            className="absolute inset-0 flex items-center"
           >
-            {item ? (
-              <>
-                <span className="hidden sm:inline-flex cy-chip bg-[var(--cy-ink)] text-white flex-none">
-                  {item.category} · D{item.turn}
-                </span>
-                <p className="text-xs sm:text-sm font-semibold leading-snug line-clamp-2 min-w-0">
-                  <span className="sm:hidden font-bold uppercase text-[10px] mr-1">{item.category}:</span>
-                  {NEWS_ICON[item.tone]} {item.message}
-                </p>
-              </>
-            ) : (
-              <p className="text-xs sm:text-sm font-semibold line-clamp-2" style={{ background: 'transparent' }}>
-                <span className="cy-chip mr-2 text-[var(--cy-ink)]" style={{ background: REGIME_BG[regime] }}>
-                  {REGIME_LABEL[regime]}
-                </span>
-                {mission.emoji} {mission.title.replace('Mission: ', '')}, headlines will show up here as the market moves.
-              </p>
-            )}
+            <p className="text-xs sm:text-[15px] leading-snug line-clamp-2 min-w-0">
+              {item ? (
+                <>
+                  <span className={`font-heading font-bold text-sm sm:text-xl mr-1.5 ${NEWS_TONE[item.tone]}`}>{item.category}</span>
+                  <span className="text-muted mr-1.5">·</span>
+                  {item.message}
+                </>
+              ) : (
+                <>
+                  <span className="font-heading font-bold text-sm sm:text-xl mr-1.5">{mission.title.replace('Mission: ', '')}</span>
+                  <span className="text-muted mr-1.5">·</span>
+                  The market opens when you start the simulation.
+                </>
+              )}
+            </p>
           </motion.div>
         </AnimatePresence>
-        {/* slide timer while unread headlines are queued */}
-        {hasNext && !hovered && (
-          <motion.span
-            key={`timer-${index}`}
-            className="absolute left-0 bottom-0 h-[3px] bg-[var(--cy-ink)] z-10"
-            initial={{ width: '0%' }}
-            animate={{ width: '100%' }}
-            transition={{ duration: SLIDE_MS / 1000, ease: 'linear' }}
-          />
-        )}
       </div>
 
-      <div className="flex-none flex items-center gap-1 px-1.5 sm:px-2 border-l-[2.5px] border-[var(--cy-ink)] bg-white">
-        {unread > 0 && (
-          <span className="hidden sm:inline cy-chip bg-[var(--cy-violet)] text-white mr-1">+{unread} new</span>
-        )}
-        <button
-          onClick={() => setIndex((i) => Math.max(0, i - 1))}
-          disabled={index <= 0}
-          aria-label="Previous headline"
-          className="cy-btn bg-white w-7 h-7 sm:w-8 sm:h-8 flex items-center justify-center !shadow-[2px_2px_0_var(--cy-ink)]"
-        >
+      <div className="flex-none flex items-center gap-1.5 sm:gap-2">
+        {unread > 0 && <span className={`hidden sm:inline rounded-full bg-primary-dim text-primary px-2.5 py-0.5 text-xs font-semibold ${num}`}>+{unread} new</span>}
+        {items.length > 0 && <span className={`hidden md:inline text-xs text-muted mr-1 ${num}`}>{index + 1}/{items.length}</span>}
+        <button onClick={() => setIndex((i) => Math.max(0, i - 1))} disabled={index <= 0} aria-label="Previous headline" className={arrow}>
           ‹
         </button>
-        <button
-          onClick={() => setIndex((i) => Math.min(items.length - 1, i + 1))}
-          disabled={!hasNext}
-          aria-label="Next headline"
-          className={`cy-btn w-7 h-7 sm:w-8 sm:h-8 flex items-center justify-center !shadow-[2px_2px_0_var(--cy-ink)] ${unread > 0 ? 'bg-[var(--cy-violet)] text-white' : 'bg-white'}`}
-        >
+        <button onClick={() => setIndex((i) => Math.min(items.length - 1, i + 1))} disabled={!hasNext} aria-label="Next headline" className={arrow}>
           ›
         </button>
       </div>
+
+      {hasNext && !hovered && (
+        <motion.span
+          key={`timer-${index}`}
+          className="absolute left-0 bottom-0 h-[2px] bg-primary/60"
+          initial={{ width: '0%' }}
+          animate={{ width: '100%' }}
+          transition={{ duration: SLIDE_MS / 1000, ease: 'linear' }}
+        />
+      )}
     </div>
   );
 }
 
-function QuestsPanel({ objectives, justCompleted, onClose }: { objectives: Objective[]; justCompleted: Set<string>; onClose: () => void }) {
+// ---------- overlays laid out in-page ----------
+
+function ObjectivesPanel({ objectives, justCompleted, onClose }: { objectives: Objective[]; justCompleted: Set<string>; onClose: () => void }) {
   return (
     <div className="fixed inset-0 z-40" onClick={onClose}>
       <div
-        className="cy-card absolute right-3 top-[9.5rem] lg:top-[8.5rem] w-[min(320px,calc(100vw-1.5rem))] p-3 anim-modal-in"
+        className={`${card} shadow-lg absolute right-3 sm:right-6 top-[9rem] lg:top-[9.5rem] w-[min(340px,calc(100vw-1.5rem))] p-4 anim-modal-in`}
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="flex items-center justify-between mb-2">
-          <span className="font-bold">🎯 QUESTS</span>
-          <button onClick={onClose} className="text-lg leading-none px-1" aria-label="Close quests">
+        <div className="flex items-center justify-between mb-3">
+          <h3 className="font-heading font-bold text-lg">Objectives</h3>
+          <button onClick={onClose} className="text-xl leading-none px-1 text-muted hover:text-ink" aria-label="Close objectives">
             ×
           </button>
         </div>
-        <div className="flex flex-col gap-1.5">
+        <div className="flex flex-col gap-2">
           {objectives.map((o) => (
-            <div key={o.id} className={`flex items-center gap-2 text-xs ${justCompleted.has(o.id) ? 'anim-pop' : ''}`}>
+            <div key={o.id} className={`flex items-center gap-2.5 text-sm ${justCompleted.has(o.id) ? 'anim-pop' : ''}`}>
               <span
-                className="flex-none w-5 h-5 border-2 border-[var(--cy-ink)] flex items-center justify-center text-[10px] font-black"
-                style={{ background: o.done ? 'var(--cy-lime)' : 'white' }}
+                className={`flex-none w-5 h-5 rounded-full border flex items-center justify-center text-[10px] font-bold ${
+                  o.done ? 'bg-good border-good text-white' : 'border-border'
+                }`}
               >
                 {o.done ? '✓' : ''}
               </span>
-              <span className={o.done ? 'font-bold line-through decoration-2' : 'font-medium'}>{o.label}</span>
+              <span className={o.done ? 'text-ink' : 'text-muted'}>{o.label}</span>
             </div>
           ))}
         </div>
@@ -813,24 +767,24 @@ function QuestsPanel({ objectives, justCompleted, onClose }: { objectives: Objec
   );
 }
 
-/** Always laid out inside the page (right rail on desktop, bottom bar on phones), never floating over the game. */
+/** Behavioural "gut check": always laid out inside the page, never floating over the game. */
 function DecisionCard({ prompt, onChoose, compact }: { prompt: BehavioralPrompt; onChoose: (label: string) => void; compact?: boolean }) {
   return (
-    <div className="flex-none anim-fade-up">
-      <div className={`cy-card bg-[var(--cy-yellow)] ${compact ? 'p-2' : 'p-3'}`}>
-        <div className="text-[10px] font-bold uppercase tracking-[0.1em] mb-1">💭 Gut check</div>
-        <p className={`font-bold ${compact ? 'text-xs mb-1.5' : 'text-sm mb-2.5'}`}>{prompt.text}</p>
-        <div className="grid grid-cols-2 gap-2">
-          {prompt.options.map((label) => (
-            <button key={label} onClick={() => onChoose(label)} className={`cy-btn bg-white px-2 text-xs ${compact ? 'py-1' : 'py-2'}`}>
-              {label}
-            </button>
-          ))}
-        </div>
+    <div className={`flex-none anim-fade-up rounded-xl border border-accent/40 bg-accent-dim ${compact ? 'p-2.5' : 'px-4 py-3'}`}>
+      <div className="text-[11px] font-semibold uppercase tracking-[0.08em] text-accent mb-1">Gut check</div>
+      <p className={`font-heading font-bold leading-snug ${compact ? 'text-sm mb-2' : 'text-lg mb-3'}`}>{prompt.text}</p>
+      <div className="grid grid-cols-2 gap-2">
+        {prompt.options.map((label) => (
+          <button key={label} onClick={() => onChoose(label)} className={`rounded-lg border border-border bg-surface hover:bg-surface-2 text-xs sm:text-sm font-semibold px-2 transition-colors ${compact ? 'py-1.5' : 'py-2'}`}>
+            {label}
+          </button>
+        ))}
       </div>
     </div>
   );
 }
+
+// ---------- screen ----------
 
 // ---------- screen ----------
 
@@ -1072,12 +1026,12 @@ export function Gameplay() {
   const nextDay = () => dispatch({ type: 'NEXT_TURN' });
 
   return (
-    <div className="cyber h-[calc(100dvh-4rem-1px)] overflow-hidden flex flex-col gap-2 sm:gap-3 p-2 sm:p-3 lg:p-4">
+    <div className="bg-bg h-[calc(100dvh-4rem-1px)] overflow-hidden flex flex-col gap-2 sm:gap-3 p-2 sm:p-3 lg:p-4">
       {countdownActive && <CountdownRing seconds={mechanic.type === 'countdown' ? mechanic.params.seconds : 8} onDone={() => setCountdownActive(false)} />}
       <Hud game={game} objectives={objectives} onToggleQuests={() => setQuestsOpen((o) => !o)} onPause={() => dispatch({ type: 'SET_PAUSED', paused: true })} />
 
-      <div className="flex-1 min-h-0 grid grid-rows-[minmax(0,1fr)] lg:grid-cols-[minmax(0,1fr)_340px] xl:grid-cols-[minmax(0,1fr)_360px] gap-2 sm:gap-3">
-        <CompanyStory
+      <div className="flex-1 min-h-0 grid grid-rows-[minmax(0,1fr)] lg:grid-cols-[minmax(0,1fr)_340px] xl:grid-cols-[minmax(0,1fr)_380px] gap-2 sm:gap-3">
+        <CompanyPanel
           game={game}
           index={safeIndex}
           direction={direction}
@@ -1089,20 +1043,20 @@ export function Gameplay() {
           halted={halted}
         />
 
-        {/* right rail, top to bottom: Next Day, squad, street feed, market pulse */}
-        <aside className="hidden lg:flex flex-col gap-3 min-h-0 overflow-hidden pr-[5px] pb-[5px]">
+        {/* right rail, top to bottom: start / next day, market pulse, watchlist (or gut check), street feed */}
+        <aside className="hidden lg:flex flex-col gap-3 min-h-0 overflow-hidden">
           <NextDayButton game={game} disabled={nextDisabled} onNext={nextDay} />
+          <MarketPulse game={game} regime={regime} mission={mission} newsStorm={inNewsStormWindow} hypeOn={hypeOn} />
           {showPrompt && activePrompt ? (
             <DecisionCard prompt={activePrompt} onChoose={dismissPrompt} />
           ) : (
-            <SquadList game={game} activeIndex={safeIndex} onSelect={selectIndex} />
+            <Watchlist game={game} activeIndex={safeIndex} onSelect={selectIndex} />
           )}
-          <LiveFeed log={log} />
-          <MarketPulse game={game} regime={regime} mission={mission} newsStorm={inNewsStormWindow} hypeOn={hypeOn} />
+          <StreetFeed log={log} />
         </aside>
       </div>
 
-      {/* phones: next day (or a gut check) under the card */}
+      {/* phones / tablets: start / next day (or a gut check) under the card */}
       <div className="lg:hidden flex-none">
         {showPrompt && activePrompt ? (
           <DecisionCard prompt={activePrompt} onChoose={dismissPrompt} compact />
@@ -1111,10 +1065,9 @@ export function Gameplay() {
         )}
       </div>
 
-      {/* news carousel, always at the very bottom, never over the game */}
-      <NewsCarousel items={news} regime={regime} mission={mission} />
+      <NewsBar items={news} mission={mission} />
 
-      {questsOpen && <QuestsPanel objectives={objectives} justCompleted={justCompleted} onClose={() => setQuestsOpen(false)} />}
+      {questsOpen && <ObjectivesPanel objectives={objectives} justCompleted={justCompleted} onClose={() => setQuestsOpen(false)} />}
       {game.pendingCheckIn && <CheckInModal />}
       {state.paused && !game.pendingCheckIn && <PauseOverlay />}
     </div>
