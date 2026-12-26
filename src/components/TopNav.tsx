@@ -1,5 +1,4 @@
 import { motion } from 'framer-motion';
-import type { User } from 'firebase/auth';
 import { LogoLockup } from './Logo';
 
 export type Section = 'home' | 'play' | 'learn';
@@ -12,17 +11,9 @@ const NAV_ITEMS: { id: Section; label: string }[] = [
 export function TopNav({
   active,
   onNavigate,
-  user,
-  guest,
-  onLogout,
-  onGuestLogin,
 }: {
   active: Section;
   onNavigate: (section: Section) => void;
-  user: User | null;
-  guest: boolean;
-  onLogout: () => void;
-  onGuestLogin: () => void;
 }) {
   return (
     <header className="sticky top-0 z-30 bg-surface/90 backdrop-blur-sm border-b border-border">
@@ -65,33 +56,6 @@ export function TopNav({
             Play →
           </button>
 
-          {user ? (
-            <button
-              onClick={onLogout}
-              title={user.email ?? undefined}
-              className="ml-1 sm:ml-2 px-2.5 sm:px-3.5 py-1.5 text-xs sm:text-sm font-semibold text-muted hover:text-ink transition-colors rounded-full whitespace-nowrap"
-            >
-              Log out
-            </button>
-          ) : guest ? (
-            <button
-              onClick={onGuestLogin}
-              title="You're playing as a guest. Log in to save progress and unlock longer seasons."
-              className="ml-1 sm:ml-2 flex items-center gap-1.5 px-2 sm:px-3 py-1.5 text-xs sm:text-sm font-semibold text-muted hover:text-ink transition-colors rounded-full whitespace-nowrap"
-            >
-              <span className="hidden sm:inline rounded-full bg-[#c4f04d] text-ink text-[10px] font-bold uppercase px-2 py-0.5 border border-ink">
-                Guest
-              </span>
-              Log in
-            </button>
-          ) : (
-            <button
-              onClick={() => onNavigate('play')}
-              className="ml-1 sm:ml-2 px-2.5 sm:px-3.5 py-1.5 text-xs sm:text-sm font-semibold text-muted hover:text-ink transition-colors rounded-full whitespace-nowrap"
-            >
-              Log in
-            </button>
-          )}
         </nav>
       </div>
     </header>

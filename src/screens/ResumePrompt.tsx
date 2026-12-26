@@ -1,7 +1,6 @@
 import { Button } from '../components/ui';
 
-/** Shown once per login if a saved session was found on this account in
- *  Firestore. Copy adapts depending on whether that session is a finished
+/** Shown once on load if a saved session was found in this browser. Copy adapts depending on whether that session is a finished
  *  report or a round still in progress. */
 export function ResumePrompt({
   finished,
