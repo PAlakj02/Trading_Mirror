@@ -4,6 +4,8 @@ import { biasInsightText } from '../engine/insightText';
 import { LEARN_TOPICS } from '../content/learnTopics';
 
 export interface PdfReportData {
+  /** Optional display name; empty means none was given. */
+  playerName: string;
   badge: ArchetypeBadge;
   /** e.g. "one trading session (9:30 AM – 4:00 PM)" */
   sessionLabel: string;
@@ -70,6 +72,13 @@ export function buildReportPdf(data: PdfReportData): jsPDF {
   doc.setTextColor(47, 90, 130);
   doc.text('Trade of Mind', MARGIN, cursor.y);
   cursor.y += 26;
+  if (data.playerName) {
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(13);
+    doc.setTextColor(28, 27, 24);
+    doc.text(`Prepared for ${data.playerName}`, MARGIN, cursor.y);
+    cursor.y += 20;
+  }
   paragraph(doc, cursor, `Behavior report, ${data.tradeCount} trades in ${data.sessionLabel}. This report is about how you played, not how much you made.`);
   divider(doc, cursor);
 
@@ -137,5 +146,14 @@ export function buildReportPdf(data: PdfReportData): jsPDF {
 
 export function downloadReportPdf(data: PdfReportData) {
   const doc = buildReportPdf(data);
-  doc.save('trade-of-mind-report.pdf');
+  doc.save(reportFileName(data.playerName, 'pdf'));
+}
+
+/** e.g. "trade-of-mind-report-aarav.pdf", or the plain name when none was given. */
+export function reportFileName(playerName: string, ext: string): string {
+  const slug = playerName
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '');
+  return `trade-of-mind-report${slug ? `-${slug}` : ''}.${ext}`;
 }

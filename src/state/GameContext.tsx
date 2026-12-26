@@ -33,6 +33,29 @@ function saveSession(state: AppState) {
   }
 }
 
+// The player's display name lives under its own key so it outlives any one
+// game: starting over or dismissing a saved session keeps it.
+const NAME_KEY = 'trade-of-mind:name';
+/** Longest name we accept, keeps it tidy on the report, PDF and share card. */
+export const MAX_NAME_LENGTH = 40;
+
+function loadSavedName(): string {
+  try {
+    return localStorage.getItem(NAME_KEY) ?? '';
+  } catch {
+    return '';
+  }
+}
+
+function saveName(name: string) {
+  try {
+    if (name.trim()) localStorage.setItem(NAME_KEY, name.trim());
+    else localStorage.removeItem(NAME_KEY);
+  } catch {
+    // ignore
+  }
+}
+
 function clearSavedSession() {
   try {
     localStorage.removeItem(STORAGE_KEY);
@@ -43,6 +66,8 @@ function clearSavedSession() {
 
 interface AppState {
   screen: Screen;
+  /** Optional display name shown on the report, PDF and share card. No account behind it. */
+  playerName: string;
   sessionLength: SessionLength | null;
   startingCash: number;
   draftPicks: string[];
@@ -61,11 +86,13 @@ type Action =
   | { type: 'NEXT_TURN' }
   | { type: 'SUBMIT_CHECKIN'; confidence: number; emotion: EmotionKey; intensity: number }
   | { type: 'SET_PAUSED'; paused: boolean }
+  | { type: 'SET_NAME'; name: string }
   | { type: 'RESTORE_SESSION'; state: AppState }
   | { type: 'RESTART' };
 
 const initialState: AppState = {
   screen: 'intro',
+  playerName: '',
   sessionLength: null,
   startingCash: DEFAULT_STARTING_CASH,
   draftPicks: [],
@@ -150,11 +177,15 @@ function reducer(state: AppState, action: Action): AppState {
     case 'SET_PAUSED':
       return { ...state, paused: action.paused };
 
+    case 'SET_NAME':
+      return { ...state, playerName: action.name.slice(0, MAX_NAME_LENGTH) };
+
     case 'RESTORE_SESSION':
-      return { ...action.state, paused: false };
+      // Sessions saved before names existed have no playerName; keep the current one.
+      return { ...action.state, playerName: action.state.playerName || state.playerName, paused: false };
 
     case 'RESTART':
-      return initialState;
+      return { ...initialState, playerName: state.playerName };
 
     default:
       return state;
@@ -173,7 +204,7 @@ interface GameContextValue {
 const GameContext = createContext<GameContextValue | null>(null);
 
 export function GameProvider({ children }: { children: ReactNode }) {
-  const [state, dispatch] = useReducer(reducer, initialState);
+  const [state, dispatch] = useReducer(reducer, initialState, (init) => ({ ...init, playerName: loadSavedName() }));
   // A session left over from a previous visit in this browser, offered once on load.
   const [pendingResume, setPendingResume] = useState<AppState | null>(() => loadSavedSession());
   // Hold off autosaving until the player has resumed or dismissed, so the
@@ -185,6 +216,10 @@ export function GameProvider({ children }: { children: ReactNode }) {
     if (!resumeDecided.current) return;
     saveSession(state);
   }, [state]);
+
+  useEffect(() => {
+    saveName(state.playerName);
+  }, [state.playerName]);
 
   const resumeSession = () => {
     resumeDecided.current = true;

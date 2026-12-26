@@ -1,6 +1,9 @@
 import type { ArchetypeBadge } from '../engine/scoring';
+import { reportFileName } from './pdfReport';
 
 export interface ShareCardData {
+  /** Optional display name; empty means none was given. */
+  playerName: string;
   badge: ArchetypeBadge;
   strengths: { label: string; icon: string; value: number }[];
   growth: { label: string; icon: string; value: number }[];
@@ -41,6 +44,12 @@ export function renderShareCard(data: ShareCardData): HTMLCanvasElement {
   ctx.fillStyle = '#1c1b18';
   ctx.font = '600 40px "Playfair Display", serif';
   ctx.fillText('Trade of Mind', 60, 90);
+  if (data.playerName) {
+    ctx.textAlign = 'right';
+    ctx.font = '600 26px "Josefin Sans", sans-serif';
+    ctx.fillText(data.playerName, width - 60, 90);
+    ctx.textAlign = 'left';
+  }
   ctx.font = '500 20px "Josefin Sans", sans-serif';
   ctx.fillStyle = '#6e6a5e';
   ctx.fillText(`Season report · ${data.tradeCount} trades · market hours 9:30 AM – 4:00 PM`, 60, 122);
@@ -128,7 +137,7 @@ export function downloadShareCard(data: ShareCardData) {
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = 'trade-of-mind-report.png';
+    a.download = reportFileName(data.playerName, 'png');
     document.body.appendChild(a);
     a.click();
     document.body.removeChild(a);

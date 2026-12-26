@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import { SESSION_LENGTHS } from '../engine/regimes';
 import { DEFAULT_STARTING_CASH, MAX_STARTING_CASH, MIN_STARTING_CASH, STARTING_CASH_PRESETS } from '../engine/types';
 import type { SessionLengthId } from '../engine/types';
-import { useGame } from '../state/GameContext';
+import { MAX_NAME_LENGTH, useGame } from '../state/GameContext';
 import { Button, Card, Stepper } from '../components/ui';
 import { LogoIcon } from '../components/Logo';
 import { sessionLengthLabel } from '../engine/marketClock';
@@ -16,7 +16,7 @@ const STEPS = [
 ];
 
 export function Intro() {
-  const { dispatch } = useGame();
+  const { state, dispatch } = useGame();
   const [sessionId, setSessionId] = useState<SessionLengthId | null>(null);
   const [cashChoice, setCashChoice] = useState<number>(DEFAULT_STARTING_CASH);
   const [customCash, setCustomCash] = useState('');
@@ -66,6 +66,24 @@ export function Intro() {
             <div className="text-xs text-muted leading-relaxed">{step.text}</div>
           </Card>
         ))}
+      </div>
+
+      {/* Name, optional, no account: just goes on the report */}
+      <div className="mb-8">
+        <label htmlFor="player-name" className="block text-xs font-semibold uppercase tracking-wide text-muted mb-3">
+          Your name <span className="normal-case tracking-normal font-normal">(optional)</span>
+        </label>
+        <input
+          id="player-name"
+          type="text"
+          autoComplete="given-name"
+          maxLength={MAX_NAME_LENGTH}
+          placeholder="e.g. Aarav"
+          value={state.playerName}
+          onChange={(e) => dispatch({ type: 'SET_NAME', name: e.target.value })}
+          className="w-full sm:w-80 rounded-xl border border-border bg-surface px-4 py-2.5 text-sm outline-none focus:border-primary transition"
+        />
+        <p className="text-xs text-muted mt-2">Shown on your report. Saved on this device only, no email or account needed.</p>
       </div>
 
       {/* Starting cash */}

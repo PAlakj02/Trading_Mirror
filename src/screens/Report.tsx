@@ -49,6 +49,7 @@ export function Report({ onViewDetailed }: { onViewDetailed: () => void }) {
   const { state, dispatch } = useGame();
   if (!state.game) return null;
   const game = state.game;
+  const playerName = state.playerName?.trim() ?? '';
 
   const scores = computeBiasScores(game);
   const wheel = computeEmotionWheel(game.checkIns);
@@ -66,6 +67,7 @@ export function Report({ onViewDetailed }: { onViewDetailed: () => void }) {
 
   const share = () => {
     downloadShareCard({
+      playerName,
       badge,
       tradeCount: summary.tradeCount,
       turns: game.sessionLength.turns,
@@ -76,6 +78,7 @@ export function Report({ onViewDetailed }: { onViewDetailed: () => void }) {
 
   const downloadPdf = () => {
     downloadReportPdf({
+      playerName,
       badge,
       sessionLabel: `one trading session (${SESSION_HOURS_LABEL})`,
       tradeCount: summary.tradeCount,
@@ -101,7 +104,7 @@ export function Report({ onViewDetailed }: { onViewDetailed: () => void }) {
   return (
     <div className="max-w-4xl xl:max-w-5xl mx-auto py-10 px-6">
       <Reveal index={0}>
-        <h1 className="font-display text-2xl font-semibold mb-1">Your Behavior Report</h1>
+        <h1 className="font-display text-2xl font-semibold mb-1">{playerName ? `${playerName}’s Behavior Report` : 'Your Behavior Report'}</h1>
         <p className="text-muted mb-6">
           {summary.tradeCount} trades in one trading session, {SESSION_HOURS_LABEL}. This report is about how you played, not how much you made.
         </p>
